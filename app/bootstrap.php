@@ -57,10 +57,11 @@ function mta_config(?string $key = null, mixed $default = null): mixed {
         $configFile = MTA_APP . '/config.php';
         if (file_exists($configFile)) {
             $config = require $configFile;
-        } elseif (file_exists(MTA_APP . '/config.sample.php')) {
-            $config = require MTA_APP . '/config.sample.php';
         } else {
-            $config = [];
+            throw new \RuntimeException('Application configuration is missing. Configure the application using the hosting environment or protected configuration file.');
+        }
+        if (!is_array($config)) {
+            throw new \RuntimeException('Application configuration is invalid.');
         }
     }
 

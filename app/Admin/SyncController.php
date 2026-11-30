@@ -56,17 +56,14 @@ class SyncController
             if ($diag['success']) {
                 Session::flash(
                     'success',
-                    "API Connection Successful! Outbound Server IP: {$diag['outbound_ip']}. HTTP Code: 200. Feed contains {$diag['products_count']} products. You can now run the full sync below."
+                    "Supplier API connection succeeded. Feed contains {$diag['products_count']} products."
                 );
             } else {
-                $err = $diag['curl_error'] ? "cURL Error: {$diag['curl_error']}" : "HTTP {$diag['http_code']}";
-                Session::flash(
-                    'error',
-                    "Supplier API Connection Failed ({$err}). Server Outbound IP: {$diag['outbound_ip']}. API Response: {$diag['response_snippet']}"
-                );
+                Session::flash('error', 'Supplier API connection failed. Check the server error log for a redacted diagnostic.');
             }
-        } catch (\Throwable $e) {
-            Session::flash('error', 'Supplier test exception: ' . $e->getMessage());
+        } catch (\Throwable) {
+            error_log('Supplier connection test controller failed; details suppressed.');
+            Session::flash('error', 'Supplier API connection failed. Check the server error log for a redacted diagnostic.');
         }
 
         return $resp->redirect($adminPath . '/sync');

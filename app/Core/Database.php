@@ -58,10 +58,8 @@ class Database
                 $this->pdo->exec("SET time_zone = '+05:00'");
             } catch (\Throwable) {}
             $this->ensureSchemaIntegrity();
-        } catch (\Throwable $e) {
-            // If MySQL is down, extension is missing, or in local development without MySQL server, fallback to SQLite
-            $sqlitePath = $dbConfig['sqlite_path'] ?? (MTA_STORAGE . '/database.sqlite');
-            $this->connectSqlite($sqlitePath);
+        } catch (\Throwable) {
+            throw new RuntimeException('Database connection failed. Check the protected database configuration and hosting logs.');
         }
     }
 
@@ -370,10 +368,7 @@ class Database
             // Sync cod_due on orders where default is 0
             $this->pdo->exec("UPDATE orders SET cod_due = MAX(0, total - advance_amount) WHERE cod_due = 0 AND total > 0;");
 
-            // Ensure obsolete placeholder tokens in settings table are replaced with registered token
-            $this->pdo->exec("UPDATE settings SET value = 'f1f3b0294c3f7c2328e41d42e59d2877' WHERE key = 'supplier_token' AND (value = 'd65090a5f72172720b1806a9d37aa9a4' OR value LIKE 'TODO%' OR value = '');");
-            $this->pdo->exec("UPDATE settings SET value = 'https://api.computerzone.pk/products' WHERE key = 'supplier_api_url' AND value LIKE '%127.0.0.1%';");
-            $this->pdo->exec("UPDATE settings SET value = 'raw' WHERE key = 'supplier_auth_header_format' AND value != 'raw';");
+            // Supplier credentials are deployment configuration, never database defaults.
         } catch (\Throwable) {
             // Table may not exist yet on fresh installations prior to schema creation
         }

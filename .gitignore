@@ -1,5 +1,12 @@
 # Application configuration & secrets
 app/config.php
+app/config.private.php
+app/config.local.php
+mta-private/
+*.secret.php
+.env
+.env.*
+!.env.example
 
 # Storage runtime files & cache
 app/storage/*.sqlite

@@ -1,7 +1,9 @@
 <?php
 /**
- * Multan Tech Accessories — Master Configuration Template
- * Copy this file to config.php or let install.php generate it automatically.
+ * Documentation-only configuration template. Copy the structure (not this
+ * file) into a protected config.php outside the public document root, or set
+ * the corresponding MTA_* environment variables. Replace placeholders only
+ * in that protected location. This file is not loaded as a runtime fallback.
  */
 
 declare(strict_types=1);
@@ -9,26 +11,26 @@ declare(strict_types=1);
 return [
     'app' => [
         'name' => 'Multan Tech Accessories',
-        'url' => 'https://multantech.pk',
-        'key' => 'base64:YOUR_SECRET_32_BYTE_APP_KEY_HERE',
-        'env' => 'production', // 'production', 'staging', 'development'
+        'url' => 'https://your-domain.example',
+        'key' => 'REPLACE_WITH_RANDOM_APP_KEY',
+        'env' => 'production',
         'debug' => false,
-        'admin_path' => 'mta-control-9872', // Obfuscated admin path
+        'admin_path' => 'REPLACE_WITH_PRIVATE_ADMIN_PATH',
     ],
     'db' => [
-        'driver' => 'mysql', // 'mysql' or 'sqlite'
+        'driver' => 'mysql',
         'host' => '127.0.0.1',
         'port' => 3306,
-        'database' => 'multantech',
-        'username' => 'multan_user',
-        'password' => 'YOUR_STRONG_DATABASE_PASSWORD',
+        'database' => 'REPLACE_WITH_DATABASE_NAME',
+        'username' => 'REPLACE_WITH_DATABASE_USER',
+        'password' => 'REPLACE_WITH_DATABASE_PASSWORD',
         'sqlite_path' => __DIR__ . '/storage/database.sqlite',
         'charset' => 'utf8mb4',
     ],
     'supplier' => [
         'api_url' => 'https://api.computerzone.pk/products',
-        'auth_header_format' => 'raw', // 'raw' (Authorization: <token>) or 'bearer' (Authorization: Bearer <token>)
-        'token' => 'f1f3b0294c3f7c2328e41d42e59d2877',
+        'auth_header_format' => 'raw',
+        'token' => 'REPLACE_WITH_ROTATED_SUPPLIER_TOKEN',
         'timeout' => 120,
     ],
     'pricing' => [

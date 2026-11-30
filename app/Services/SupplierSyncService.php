@@ -41,16 +41,13 @@ class SupplierSyncService
         @set_time_limit(300);
         @ini_set('memory_limit', '512M');
 
-        $defaultUrl = 'https://api.computerzone.pk/products';
-        $apiUrl = $overrideUrl 
-            ?? (!empty($this->config['api_url']) && !str_contains($this->config['api_url'], '127.0.0.1') ? $this->config['api_url'] : null)
-            ?? (mta_setting('supplier_api_url') && !str_contains(mta_setting('supplier_api_url'), '127.0.0.1') ? mta_setting('supplier_api_url') : null)
-            ?? $defaultUrl;
+        $apiUrl = $overrideUrl ?? (string)($this->config['api_url'] ?? 'https://api.computerzone.pk/products');
+        $this->validateSupplierUrl($apiUrl, PHP_SAPI === 'cli' && $overrideUrl !== null);
 
-        $authFormat = $this->config['auth_header_format'] 
-            ?? mta_setting('supplier_auth_header_format', 'raw');
+        $authFormat = $this->config['auth_header_format'] ?? 'raw';
 
-        $token = $this->resolveToken($overrideToken);
+        $isCliFixture = PHP_SAPI === 'cli' && str_starts_with($apiUrl, 'file://');
+        $token = $isCliFixture ? '' : $this->resolveToken($overrideToken);
 
         $timeout = (int)($this->config['timeout'] ?? 120);
 
@@ -315,7 +312,10 @@ class SupplierSyncService
                 $this->db->rollBack();
             }
             $stats['status'] = 'failed';
-            $stats['error_message'] = $e->getMessage();
+            $stats['error_message'] = str_starts_with($e->getMessage(), 'Safety abort:')
+                ? 'Safety abort: feed size is below the safe synchronization threshold; catalog was left unchanged.'
+                : 'Supplier synchronization failed. Check server diagnostics.';
+            error_log('Supplier synchronization failed; exception details were suppressed to protect credentials and upstream data.');
         }
 
         // Record Final Sync Status
@@ -556,90 +556,57 @@ class SupplierSyncService
     public function resolveToken(?string $overrideToken = null): string
     {
         if (!empty($overrideToken)) {
-            $t = trim($overrideToken);
-            if ($t !== 'd65090a5f72172720b1806a9d37aa9a4' && !str_starts_with($t, 'TODO') && !str_starts_with($t, 'YOUR_')) {
-                return $t;
+            $overrideToken = trim($overrideToken);
+            if ($overrideToken !== '') {
+                return $overrideToken;
             }
         }
-
-        $dbToken = trim((string)mta_setting('supplier_token', ''));
-        if (!empty($dbToken) && $dbToken !== 'd65090a5f72172720b1806a9d37aa9a4' && !str_starts_with($dbToken, 'TODO') && !str_starts_with($dbToken, 'YOUR_')) {
-            return $dbToken;
-        }
-
         $cfgToken = trim((string)($this->config['token'] ?? ''));
-        if (!empty($cfgToken) && $cfgToken !== 'd65090a5f72172720b1806a9d37aa9a4' && !str_starts_with($cfgToken, 'TODO') && !str_starts_with($cfgToken, 'YOUR_')) {
-            return $cfgToken;
+        if ($cfgToken === '' || str_starts_with($cfgToken, 'REPLACE_')) {
+            throw new RuntimeException('Supplier credentials are not configured.');
         }
-
-        return 'f1f3b0294c3f7c2328e41d42e59d2877';
+        return $cfgToken;
     }
 
     public function testConnection(): array
     {
-        $defaultUrl = 'https://api.computerzone.pk/products';
-        $apiUrl = (!empty($this->config['api_url']) && !str_contains($this->config['api_url'], '127.0.0.1') ? $this->config['api_url'] : null)
-            ?? (mta_setting('supplier_api_url') && !str_contains(mta_setting('supplier_api_url'), '127.0.0.1') ? mta_setting('supplier_api_url') : null)
-            ?? $defaultUrl;
-
-        $authFormat = $this->config['auth_header_format'] ?? mta_setting('supplier_auth_header_format', 'raw');
-        $token = $this->resolveToken();
-
-        // Check server outbound IP
-        $outboundIp = 'Unknown';
         try {
-            $ipCh = curl_init('https://api.ipify.org');
-            curl_setopt($ipCh, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ipCh, CURLOPT_TIMEOUT, 5);
-            curl_setopt($ipCh, CURLOPT_SSL_VERIFYPEER, false);
-            $ipRes = curl_exec($ipCh);
-            if ($ipRes) $outboundIp = trim((string)$ipRes);
-            curl_close($ipCh);
-        } catch (\Throwable) {}
+            $apiUrl = (string)($this->config['api_url'] ?? 'https://api.computerzone.pk/products');
+            $this->validateSupplierUrl($apiUrl, false);
+            $token = $this->resolveToken();
+            $authFormat = $this->config['auth_header_format'] ?? 'raw';
+            $authHeader = ($authFormat === 'bearer') ? "Bearer {$token}" : $token;
+            $body = $this->fetchWithRetry($apiUrl, $authHeader, min(20, (int)($this->config['timeout'] ?? 120)), 1);
+            $parsed = json_decode($body, true);
+            $success = is_array($parsed) && ($parsed['status'] ?? '') === 'success' && isset($parsed['Products']) && is_array($parsed['Products']);
+            if (!$success) {
+                error_log('Supplier connection test failed response validation.');
+            }
+            return ['success' => $success, 'products_count' => $success ? count($parsed['Products']) : 0];
+        } catch (\Throwable) {
+            error_log('Supplier connection test failed; detailed diagnostics suppressed.');
+            return ['success' => false, 'products_count' => 0];
+        }
+    }
 
-        // Test API with primary auth format
-        $authHeader = ($authFormat === 'bearer') ? "Bearer {$token}" : $token;
-        $ch = curl_init();
-        curl_setopt_array($ch, [
-            CURLOPT_URL => $apiUrl,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 20,
-            CURLOPT_CONNECTTIMEOUT => 10,
-            CURLOPT_HTTPHEADER => [
-                "Authorization: {$authHeader}",
-                "Accept: */*",
-                "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            ],
-            CURLOPT_SSL_VERIFYPEER => false,
-            CURLOPT_SSL_VERIFYHOST => false,
-            CURLOPT_FOLLOWLOCATION => true,
-        ]);
-
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curlErr = curl_error($ch);
-        curl_close($ch);
-
-        $parsed = json_decode((string)$response, true);
-        $isSuccess = ($httpCode === 200 && is_array($parsed) && ($parsed['status'] ?? '') === 'success');
-        $productsFound = isset($parsed['Products']) && is_array($parsed['Products']) ? count($parsed['Products']) : 0;
-
-        return [
-            'success' => $isSuccess,
-            'http_code' => $httpCode,
-            'curl_error' => $curlErr,
-            'outbound_ip' => $outboundIp,
-            'api_url' => $apiUrl,
-            'token_preview' => substr($token, 0, 8) . '...' . substr($token, -4),
-            'auth_header' => ($authFormat === 'bearer') ? 'Bearer <token>' : 'raw <token>',
-            'products_count' => $productsFound,
-            'response_snippet' => substr((string)$response, 0, 400),
-        ];
+    private function validateSupplierUrl(string $url, bool $allowCliFixture = false): void
+    {
+        if ($allowCliFixture && str_starts_with($url, 'file://')) {
+            return;
+        }
+        $parts = parse_url($url);
+        if (!is_array($parts)
+            || strtolower((string)($parts['scheme'] ?? '')) !== 'https'
+            || strtolower((string)($parts['host'] ?? '')) !== 'api.computerzone.pk'
+            || (isset($parts['port']) && (int)$parts['port'] !== 443)
+            || isset($parts['user']) || isset($parts['pass'])) {
+            throw new RuntimeException('Supplier endpoint configuration is invalid.');
+        }
     }
 
     private function fetchWithRetry(string $url, string $authHeader, int $timeout, int $maxRetries): string
     {
-        if (str_starts_with($url, 'file://')) {
+        if (str_starts_with($url, 'file://') && PHP_SAPI === 'cli') {
             $path = substr($url, 7);
             if (file_exists($path)) {
                 return (string)file_get_contents($path);
@@ -658,32 +625,32 @@ class SupplierSyncService
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_TIMEOUT => $timeout,
                 CURLOPT_CONNECTTIMEOUT => 15,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+                CURLOPT_FOLLOWLOCATION => false,
                 CURLOPT_HTTPHEADER => [
                     "Authorization: {$authHeader}",
                     "Accept: */*",
                     "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
                 ],
-                CURLOPT_SSL_VERIFYPEER => false,
-                CURLOPT_SSL_VERIFYHOST => false,
-                CURLOPT_FOLLOWLOCATION => true,
             ]);
 
             $response = curl_exec($ch);
             $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            $err = curl_error($ch);
+            $curlErrno = curl_errno($ch);
             curl_close($ch);
 
             if ($response !== false && $httpCode === 200) {
                 return $response;
             }
 
-            $respSnippet = substr((string)$response, 0, 200);
-            $lastError = $err ?: "HTTP {$httpCode}: {$respSnippet}";
+            $lastError = $curlErrno !== 0 ? "cURL error {$curlErrno}" : "HTTP {$httpCode}";
             if ($attempt < $maxRetries) {
                 usleep((int)(pow(2, $attempt) * 200000));
             }
         }
 
-        throw new RuntimeException("Failed to fetch supplier feed after {$maxRetries} attempts: {$lastError}");
+        error_log("Supplier feed request failed after {$maxRetries} attempt(s) ({$lastError}).");
+        throw new RuntimeException('Supplier feed request failed.');
     }
 }
