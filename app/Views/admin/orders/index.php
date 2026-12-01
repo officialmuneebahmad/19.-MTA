@@ -1,14 +1,14 @@
 <?php
 /**
  * Multan Tech Accessories — Admin Orders Listing View
- * Selectable rows, bulk delete with double confirmation, refresh, and responsive layout.
+ * Selectable rows, bulk archive with double confirmation, refresh, and responsive layout.
  */
 $adminPath = mta_admin_path();
 ?>
 <div class="admin-card">
   <div class="admin-card-header">
     <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-      <div class="admin-card-title">Customer Orders (<?= (int)$pagination['total'] ?>)</div>
+      <div class="admin-card-title"><?= !empty($archived) ? 'Archived Orders' : 'Customer Orders' ?> (<?= (int)$pagination['total'] ?>)</div>
       <button type="button" onclick="window.location.reload();" class="btn btn-secondary btn-sm" title="Refresh Orders List">
         🔄 Refresh
       </button>
@@ -22,6 +22,7 @@ $adminPath = mta_admin_path();
 
   <!-- Search & Filter Bar -->
   <form action="<?= e($adminPath) ?>/orders" method="GET" class="admin-filter-form">
+    <input type="hidden" name="archived" value="<?= !empty($archived) ? '1' : '0' ?>">
     <div class="filter-search-wrap">
       <input type="text" name="q" value="<?= e($search) ?>" placeholder="Search by Order #, Customer Name, or Phone..." class="form-control">
     </div>
@@ -40,6 +41,7 @@ $adminPath = mta_admin_path();
     <div class="filter-actions">
       <button type="submit" class="btn btn-primary btn-sm">Filter</button>
       <a href="<?= e($adminPath) ?>/orders" class="btn btn-secondary btn-sm">Reset</a>
+      <?php if (empty($archived)): ?><a href="<?= e($adminPath) ?>/orders?archived=1" class="btn btn-secondary btn-sm">View Archived</a><?php else: ?><a href="<?= e($adminPath) ?>/orders" class="btn btn-secondary btn-sm">View Active Orders</a><?php endif; ?>
     </div>
   </form>
 
@@ -51,7 +53,7 @@ $adminPath = mta_admin_path();
     </div>
     <div class="bulk-actions-buttons">
       <button type="button" id="btnBulkDelete" class="btn btn-danger btn-sm">
-        🗑️ Delete Selected Orders
+        🗑️ Archive Selected Orders
       </button>
       <button type="button" id="btnCancelSelection" class="btn btn-secondary btn-sm">
         Deselect All
@@ -133,9 +135,9 @@ $adminPath = mta_admin_path();
                 <a href="<?= e($adminPath) ?>/orders/<?= (int)$o['id'] ?>/invoice" target="_blank" class="btn btn-secondary btn-sm" title="Print Official Invoice">
                   📄
                 </a>
-                <form action="<?= e($adminPath) ?>/orders/<?= (int)$o['id'] ?>/delete" method="POST" style="display: inline-block; margin-left: 0.25rem;" onsubmit="return mtaConfirmTwice('Are you sure you want to delete Order #<?= e($o['order_number']) ?>?', '⚠️ FINAL CONFIRMATION: Permanently delete Order #<?= e($o['order_number']) ?> from the database?');">
+                <form action="<?= e($adminPath) ?>/orders/<?= (int)$o['id'] ?>/delete" method="POST" style="display: inline-block; margin-left: 0.25rem;" onsubmit="return mtaConfirmTwice('Archive Order #<?= e($o['order_number']) ?>?', '⚠️ FINAL CONFIRMATION: Archive Order #<?= e($o['order_number']) ?> while preserving customer, payment, item, and audit history?');">
                   <?= mta_csrf_field() ?>
-                  <button type="submit" class="btn btn-danger btn-sm" style="padding: 0.35rem 0.6rem;" title="Delete Order">
+                  <button type="submit" class="btn btn-danger btn-sm" style="padding: 0.35rem 0.6rem;" title="Archive Order">
                     🗑️
                   </button>
                 </form>
@@ -224,10 +226,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
       var step1 = window.mtaConfirmTwice 
         ? window.mtaConfirmTwice(
-            'Are you sure you want to delete ' + count + ' selected order' + (count > 1 ? 's' : '') + '? This action cannot be undone.',
-            '⚠️ FINAL CONFIRMATION: Are you ABSOLUTELY sure? This will permanently delete ' + count + ' order' + (count > 1 ? 's' : '') + ' from the database.'
+            'Archive ' + count + ' selected order' + (count > 1 ? 's' : '') + '? ',
+            '⚠️ FINAL CONFIRMATION: Are you ABSOLUTELY sure? This hides ' + count + ' order' + (count > 1 ? 's' : '') + ' from active orders while preserving history.'
           )
-        : (confirm('Delete ' + count + ' orders?') && confirm('FINAL CONFIRMATION: Permanently delete ' + count + ' orders?'));
+        : (confirm('Archive ' + count + ' orders?') && confirm('Order history and items will be preserved.'));
 
       if (step1) {
         formInputs.innerHTML = '';

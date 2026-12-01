@@ -167,6 +167,7 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `tracking_number`  VARCHAR(100) NULL DEFAULT NULL,
   `tracking_link`    VARCHAR(500) NULL DEFAULT NULL,
   `is_second_order`  TINYINT(1) NOT NULL DEFAULT 0,
+  `is_archived`     TINYINT(1) NOT NULL DEFAULT 0,
   `ip_address`       VARCHAR(45) NULL,
   `user_agent`       VARCHAR(500) NULL,
   `created_at`       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

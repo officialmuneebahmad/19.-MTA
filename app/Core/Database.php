@@ -135,6 +135,9 @@ class Database
                 // Orders
                 $oCols = array_column($this->pdo->query("PRAGMA table_info(orders)")->fetchAll(PDO::FETCH_ASSOC), 'name');
                 if (!empty($oCols)) {
+                    if (!in_array('is_archived', $oCols, true)) {
+                        $this->pdo->exec("ALTER TABLE orders ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0;");
+                    }
                     if (!in_array('advance_amount', $oCols, true)) {
                         $this->pdo->exec("ALTER TABLE orders ADD COLUMN advance_amount REAL NOT NULL DEFAULT 0.00;");
                     }
@@ -237,6 +240,10 @@ class Database
                 }
 
                 // Orders
+                $chkArchived = $this->pdo->query("SHOW COLUMNS FROM orders LIKE 'is_archived'")->fetch();
+                if (!$chkArchived) {
+                    $this->pdo->exec("ALTER TABLE orders ADD COLUMN is_archived TINYINT(1) NOT NULL DEFAULT 0;");
+                }
                 $chkAdv = $this->pdo->query("SHOW COLUMNS FROM orders LIKE 'advance_amount'")->fetch();
                 if (!$chkAdv) {
                     $this->pdo->exec("ALTER TABLE orders ADD COLUMN advance_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00;");

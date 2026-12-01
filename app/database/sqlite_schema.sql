@@ -117,6 +117,7 @@ CREATE TABLE IF NOT EXISTS orders (
   tracking_number TEXT NULL,
   tracking_link TEXT NULL,
   is_second_order INTEGER NOT NULL DEFAULT 0,
+  is_archived INTEGER NOT NULL DEFAULT 0,
   ip_address TEXT NULL,
   user_agent TEXT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

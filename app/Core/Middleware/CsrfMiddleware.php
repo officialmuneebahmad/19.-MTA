@@ -21,7 +21,10 @@ class CsrfMiddleware
             $token = $request->post('_csrf_token') ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
             if (!Session::validateCsrf($token)) {
                 $resp = new Response();
-                $uri = $request->uri();
+                // Request exposes the normalized path through getPath(); calling
+                // the old, nonexistent uri() method caused expired admin POSTs
+                // to throw an Error before the safe CSRF recovery redirect.
+                $uri = $request->getPath();
                 $adminBase = trim((string)mta_config('app.admin_path', mta_setting('admin_path', 'mta-control-9872')), '/');
                 $isAdminRequest = str_contains($uri, "/{$adminBase}") || (defined('MTA_ADMIN_DIR') && str_contains($uri, '/admin'));
 

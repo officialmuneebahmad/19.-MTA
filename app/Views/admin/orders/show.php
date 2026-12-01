@@ -23,9 +23,9 @@ $waCustomerUrl = mta_whatsapp_url($order['customer_phone'], $waMsg);
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
         <span>Get Invoice</span>
       </a>
-      <form action="<?= e($adminPath) ?>/orders/<?= (int)$order['id'] ?>/delete" method="POST" class="order-delete-form" onsubmit="return mtaConfirmTwice('Are you sure you want to delete Order #<?= e($orderNumber) ?>? This action cannot be undone.', '⚠️ FINAL CONFIRMATION: This will permanently delete Order #<?= e($orderNumber) ?> and all its items. Proceed?');">
+      <form action="<?= e($adminPath) ?>/orders/<?= (int)$order['id'] ?>/delete" method="POST" class="order-delete-form" onsubmit="return mtaConfirmTwice('Archive Order #<?= e($orderNumber) ?>? ', '⚠️ FINAL CONFIRMATION: This will archive Order #<?= e($orderNumber) ?> while preserving customer, financial, item, and audit history. Proceed?');">
         <?= mta_csrf_field() ?>
-        <button type="submit" class="btn btn-danger btn-sm" title="Delete this order permanently">
+        <button type="submit" class="btn btn-danger btn-sm" title="Archive this order">
           🗑️ Delete
         </button>
       </form>
