@@ -204,6 +204,8 @@ $router->post("/{$adminBase}/products/quick-override", [AdminProductController::
 $router->get("/{$adminBase}/import", [AdminImportController::class, 'index'], $adminMw);
 $router->post("/{$adminBase}/import/csv", [AdminImportController::class, 'importCsv'], $adminCsrfMw);
 $router->post("/{$adminBase}/import/url", [AdminImportController::class, 'importUrl'], $adminCsrfMw);
+$router->post("/{$adminBase}/import/backup", [AdminImportController::class, 'uploadBackup'], $adminCsrfMw);
+$router->post("/{$adminBase}/import/backup/restore", [AdminImportController::class, 'restoreBackup'], $adminCsrfMw);
 
 // Categories & Mappings
 $router->get("/{$adminBase}/categories", [AdminCategoryController::class, 'index'], $adminMw);

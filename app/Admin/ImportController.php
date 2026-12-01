@@ -1,6 +1,6 @@
 <?php
 /**
- * Multan Tech Accessories — Admin ImportController
+ * Multan Tech Accessories Admin ImportController
  * Multi-Source Product Import: CSV Batch Ingestion & SSRF-Protected Web Scraping
  */
 
@@ -14,24 +14,93 @@ use App\Core\Response;
 use App\Core\Security;
 use App\Core\Session;
 use App\Core\View;
+use App\Services\StoreBackupService;
+use App\Services\StoreRestoreService;
+use App\Core\Cache;
 
 class ImportController
 {
     public function index(): Response
     {
+        try { StoreBackupService::cleanup(StoreBackupService::privateDirectory('imports'), 1800); } catch (\Throwable) {}
+        try { StoreBackupService::cleanup(StoreBackupService::privateDirectory('pre-import'), 604800); } catch (\Throwable) {}
+        $restorePreview = Session::get('restore_preview');
+        if (is_array($restorePreview) && time() - (int)($restorePreview['created_at'] ?? 0) > 1800) {
+            Session::remove('restore_preview');
+            $restorePreview = null;
+        }
         $db = Database::getInstance();
         $categories = $db->fetchAll("SELECT id, name FROM categories ORDER BY name ASC");
 
         $content = View::render('admin/import/index', [
             'categories' => $categories,
+            'zipAvailable' => class_exists(\ZipArchive::class),
+            'restorePreview' => $restorePreview,
         ]);
 
         $resp = new Response();
         return $resp->html(View::render('layouts/admin', [
             'content' => $content,
             'page_title' => 'Multi-Source Product Import',
-            'meta_title' => 'Multi-Source Import — Multan Tech Accessories',
+            'meta_title' => 'Multi-Source Import - Multan Tech Accessories',
         ]));
+    }
+
+    /** Validate and stage a private backup archive; no database changes occur here. */
+    public function uploadBackup(Request $request): Response
+    {
+        $adminPath = mta_admin_path(); $response = new Response(); $staged = null;
+        try {
+            if (!class_exists(\ZipArchive::class)) { throw new \RuntimeException('PHP ZIP support is not enabled on this server.'); }
+            $file = $_FILES['backup_file'] ?? null;
+            if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) { throw new \RuntimeException('Choose a valid backup ZIP file.'); }
+            if ((int)($file['size'] ?? 0) > StoreBackupService::MAX_UPLOAD_BYTES) { throw new \RuntimeException('Backup file exceeds the 100 MB upload limit.'); }
+            StoreBackupService::validate($file['tmp_name']);
+            $dir = StoreBackupService::privateDirectory('imports'); StoreBackupService::cleanup($dir, 1800);
+            $token = bin2hex(random_bytes(24)); $staged = $dir . DIRECTORY_SEPARATOR . $token . '.zip';
+            if (!move_uploaded_file($file['tmp_name'], $staged)) { throw new \RuntimeException('Could not stage the backup in private storage.'); }
+            $validated = StoreBackupService::validate($staged);
+            $preview = StoreRestoreService::preview($validated['datasets']);
+            Session::set('restore_preview', ['token'=>$token,'summary'=>$preview,'created_at'=>time(),'scope'=>(string)($validated['manifest']['scope'] ?? 'unknown')]);
+            Session::flash('success', 'Backup validated. Review the preview before applying the additive restore.');
+        } catch (\Throwable $e) {
+            if ($staged && is_file($staged)) { @unlink($staged); }
+            error_log('Backup upload validation failed: ' . $e->getMessage());
+            Session::flash('error', 'The backup could not be validated. Check that it is an intact MultanTech format v1 ZIP under 50 MB.');
+        }
+        return $response->redirect($adminPath . '/import');
+    }
+
+    /** Apply the validated private archive only after an explicit preview confirmation. */
+    public function restoreBackup(Request $request): Response
+    {
+        $adminPath = mta_admin_path(); $response = new Response();
+        $token = (string)$request->post('restore_token', '');
+        $preview = Session::get('restore_preview', []);
+        if (!preg_match('/^[a-f0-9]{48}$/', $token) || !is_array($preview) || !hash_equals((string)($preview['token'] ?? ''), $token) || time() - (int)($preview['created_at'] ?? 0) > 1800) {
+            Session::remove('restore_preview');
+            Session::flash('error', 'The backup preview expired. Upload the file again to review it.');
+            return $response->redirect($adminPath . '/import');
+        }
+        $dir = StoreBackupService::privateDirectory('imports'); $path = $dir . DIRECTORY_SEPARATOR . $token . '.zip';
+        try {
+            if (!is_file($path) || realpath(dirname($path)) !== realpath($dir)) { throw new \RuntimeException('The private staged backup has expired. Upload it again.'); }
+            $validated = StoreBackupService::validate($path);
+            $result = StoreRestoreService::apply($validated['datasets']);
+            @unlink($path); Session::remove('restore_preview');
+            $refreshWarning = '';
+            try { if (!Cache::flushStrict()) { $refreshWarning = ' Cache refresh needs administrator attention.'; } }
+            catch (\Throwable) { $refreshWarning = ' Cache refresh needs administrator attention.'; }
+            try { \App\Services\SitemapService::generateAll(); } catch (\Throwable) { $refreshWarning .= ' Sitemap refresh needs administrator attention.'; }
+            \App\Services\AuditLogger::log('import_backup', 'full_business_backup', null, ['created'=>$result['created'],'updated'=>$result['updated'],'skipped'=>$result['skipped']]);
+            $message = 'Restore completed: ' . $result['created'] . ' records added, ' . $result['updated'] . ' safe settings updated, and ' . $result['skipped'] . ' skipped. Other existing records were preserved.';
+            if (!empty($result['pre_import_backup'])) { $message .= ' A verified pre-import backup is retained privately for 7 days.'; }
+            Session::flash($refreshWarning === '' ? 'success' : 'warning', $message . $refreshWarning);
+        } catch (\Throwable $e) {
+            error_log('Backup restore failed: ' . $e->getMessage());
+            Session::flash('error', 'The restore could not be completed. No partial database changes were kept; review the backup and server logs.');
+        }
+        return $response->redirect($adminPath . '/import');
     }
 
     public function importCsv(Request $request): Response

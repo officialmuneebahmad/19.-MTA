@@ -12,6 +12,8 @@ class Response
     private int $statusCode = 200;
     private array $headers = [];
     private string $content = '';
+    private ?string $downloadPath = null;
+    private bool $deleteDownloadAfterSend = false;
 
     public function status(int $code): self
     {
@@ -74,6 +76,24 @@ class Response
         return $this;
     }
 
+    /** Stream a private file download without loading the complete file into memory. */
+    public function fileDownload(string $path, string $filename, bool $deleteAfterSend = false): self
+    {
+        if (!is_file($path) || !is_readable($path)) {
+            throw new \RuntimeException('Download file is unavailable.');
+        }
+        $safeName = preg_replace('/[^A-Za-z0-9._-]/', '_', basename($filename)) ?: 'download.bin';
+        $this->downloadPath = $path;
+        $this->deleteDownloadAfterSend = $deleteAfterSend;
+        $this->header('Content-Type', 'application/zip');
+        $this->header('Content-Length', (string)filesize($path));
+        $this->header('Content-Disposition', 'attachment; filename="' . $safeName . '"');
+        $this->header('Cache-Control', 'private, no-store, max-age=0');
+        $this->header('Pragma', 'no-cache');
+        $this->header('X-Content-Type-Options', 'nosniff');
+        return $this;
+    }
+
     public function getBody(): string
     {
         return $this->content;
@@ -86,6 +106,16 @@ class Response
             foreach ($this->headers as $name => $value) {
                 header("{$name}: {$value}");
             }
+        }
+        if ($this->downloadPath !== null) {
+            try {
+                readfile($this->downloadPath);
+            } finally {
+                if ($this->deleteDownloadAfterSend && is_file($this->downloadPath)) {
+                    @unlink($this->downloadPath);
+                }
+            }
+            return;
         }
         echo $this->content;
     }

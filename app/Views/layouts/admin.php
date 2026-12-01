@@ -105,7 +105,7 @@ $adminDesignVersion = (string)@filemtime(MTA_ROOT . '/assets/css/admin-v2.css');
         </div>
         <div class="topbar-right">
           <form action="<?= e($adminPath) ?>/products" method="GET" class="topbar-search-form"><label class="sr-only" for="admin-global-search">Search products</label><input id="admin-global-search" type="search" name="q" placeholder="Search products…" class="form-control"></form>
-          <button type="button" id="quick-export-btn" class="btn btn-secondary btn-sm">Export</button>
+          <a href="<?= e($adminPath) ?>/export" class="btn btn-secondary btn-sm">Backup center</a>
           <div class="topbar-profile" aria-label="Signed in as <?= e($userName) ?>"><span class="topbar-profile-initials"><?= e($userInitials) ?></span><span class="topbar-profile-copy"><strong><?= e($userName) ?></strong><small><?= e(ucfirst((string)($currentUser['role'] ?? 'Administrator'))) ?></small></span></div>
         </div>
       </header>
@@ -116,20 +116,6 @@ $adminDesignVersion = (string)@filemtime(MTA_ROOT . '/assets/css/admin-v2.css');
     </div>
   </div>
 
-  <div id="exportModal" class="admin-modal-overlay" aria-hidden="true">
-    <div class="modal-backdrop"></div>
-    <section class="admin-modal-box" role="dialog" aria-modal="true" aria-labelledby="export-title">
-      <div class="admin-modal-header"><h2 id="export-title" class="admin-modal-title">Export store data</h2><button type="button" class="modal-close" aria-label="Close export dialog">×</button></div>
-      <form action="<?= e($adminPath) ?>/export/download" method="POST">
-        <?= mta_csrf_field() ?>
-        <div class="admin-modal-body"><p>Choose a dataset and a file format. Exports are recorded in the security audit log.</p>
-          <div class="form-group"><label class="form-label" for="export-dataset">Dataset</label><select id="export-dataset" name="dataset" class="form-control" required><option value="products">Products and inventory</option><option value="orders">Customer orders</option><option value="customers">Customers</option><option value="inquiries">WhatsApp inquiries</option></select></div>
-          <div class="form-group"><label class="form-label" for="export-format">File format</label><select id="export-format" name="format" class="form-control" required><option value="csv">CSV spreadsheet</option><option value="json">JSON data</option></select></div>
-        </div>
-        <div class="admin-modal-footer"><button type="button" class="btn btn-secondary modal-close">Cancel</button><button type="submit" class="btn btn-primary">Create export</button></div>
-      </form>
-    </section>
-  </div>
   <script src="/assets/js/admin.js?v=<?= e($buildVersion) ?>" defer></script>
 </body>
 </html>
