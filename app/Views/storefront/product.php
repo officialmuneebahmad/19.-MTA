@@ -63,13 +63,15 @@ $shareWaUrl = mta_share_whatsapp_url($title, $sellPrice, $cleanProductUrl);
     <!-- Left: Image Gallery -->
     <div class="product-gallery-wrap">
       <div class="product-gallery-card">
-        <img id="main-product-img" src="<?= e($imageUrl) ?>" alt="<?= e($title) ?>" width="600" height="600" style="max-height:480px; width:auto; margin:0 auto; object-fit:contain;" fetchpriority="high" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/assets/images/placeholder.svg';">
+        <?php $mainGalleryImage = null; foreach (($images ?? []) as $candidateImage) { if (!empty($candidateImage['is_primary'])) { $mainGalleryImage = $candidateImage; break; } } ?>
+        <img id="main-product-img" src="<?= e($mainGalleryImage['url'] ?? $imageUrl) ?>" alt="<?= e(($mainGalleryImage['alt_text'] ?? '') ?: $title) ?>" width="600" height="600" style="max-height:480px; width:auto; margin:0 auto; object-fit:contain;" fetchpriority="high" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/assets/images/placeholder.svg';">
         
         <?php if (!empty($images) && count($images) > 1): ?>
           <div style="display:flex; gap:0.75rem; margin-top:1.5rem; justify-content:center; overflow-x:auto;">
-            <?php foreach ($images as $img): ?>
-              <button type="button" onclick="document.getElementById('main-product-img').src='<?= e($img['url']) ?>'" style="width:60px; height:60px; border-radius:12px; border:1px solid var(--border); overflow:hidden; padding:4px; background:var(--surface-2); cursor:pointer;">
-                <img src="<?= e($img['url']) ?>" alt="Thumbnail" width="60" height="60" referrerpolicy="no-referrer" style="object-fit:cover; width:100%; height:100%;">
+            <?php foreach ($images as $index => $img): ?>
+              <?php $thumbUrl = (string)$img['url']; ?>
+              <button type="button" class="product-gallery-thumb<?= !empty($img['is_primary']) ? ' is-selected' : '' ?>" data-image="<?= e($thumbUrl) ?>" data-alt="<?= e(($img['alt_text'] ?? '') ?: $title) ?>" aria-label="Show image <?= (int)$index + 1 ?>: <?= e(($img['alt_text'] ?? '') ?: $title) ?>" aria-pressed="<?= !empty($img['is_primary']) ? 'true' : 'false' ?>" style="width:60px; height:60px; border-radius:12px; border:1px solid var(--border); overflow:hidden; padding:4px; background:var(--surface-2); cursor:pointer;">
+                <img src="<?= e($thumbUrl) ?>" alt="" width="60" height="60" loading="lazy" referrerpolicy="no-referrer" style="object-fit:cover; width:100%; height:100%;" onerror="this.onerror=null;this.src='/assets/images/placeholder.svg';">
               </button>
             <?php endforeach; ?>
           </div>
@@ -135,19 +137,19 @@ $shareWaUrl = mta_share_whatsapp_url($title, $sellPrice, $cleanProductUrl);
         </label>
         <div style="display:flex; gap:0.75rem; align-items:center;">
           <select id="city-calc" onchange="updateDeliveryEstimate(this.value)" style="padding:0.6rem 0.85rem; border-radius:8px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:0.9rem; font-weight:600; flex:1; -webkit-appearance:menulist; appearance:menulist;">
-            <option value="multan" selected>Multan (Local Delivery - Rs. 100)</option>
-            <option value="lahore">Lahore (Rs. 250)</option>
-            <option value="karachi">Karachi (Rs. 250)</option>
-            <option value="islamabad">Islamabad / Rawalpindi (Rs. 250)</option>
-            <option value="faisalabad">Faisalabad (Rs. 250)</option>
-            <option value="other">Other Pakistani City (Rs. 250)</option>
+            <option value="multan" selected>Multan (Local Delivery - <?= mta_money_precise($deliveryPolicy['multan_charge'] ?? 100) ?>)</option>
+            <option value="lahore">Lahore (<?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?>)</option>
+            <option value="karachi">Karachi (<?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?>)</option>
+            <option value="islamabad">Islamabad / Rawalpindi (<?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?>)</option>
+            <option value="faisalabad">Faisalabad (<?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?>)</option>
+            <option value="other">Other Pakistani City (<?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?>)</option>
           </select>
         </div>
         <div id="delivery-calc-result" style="font-size:0.85rem; margin-top:0.6rem; color:var(--success); font-weight:600;">
-          <?php if ($sellPrice >= 5000): ?>
-            &#10003; <strong>FREE DELIVERY</strong> (Cart value is Rs. 5,000 or above!)
+          <?php if (($deliveryPolicy['free_threshold'] ?? 5000) > 0 && $sellPrice >= $deliveryPolicy['free_threshold']): ?>
+            &#10003; <strong>FREE DELIVERY</strong> (This item meets the configured free-delivery threshold.)
           <?php else: ?>
-            Multan Delivery: <strong>Rs. 100</strong> (Cash on Delivery). Free on 2nd order!
+            Multan Delivery: <strong><?= mta_money_precise($deliveryPolicy['multan_charge'] ?? 100) ?></strong> (Cash on Delivery). Free on 2nd order!
           <?php endif; ?>
         </div>
       </div>
@@ -180,9 +182,9 @@ $shareWaUrl = mta_share_whatsapp_url($title, $sellPrice, $cleanProductUrl);
             <span>Order on WhatsApp &rarr;</span>
           </a>
 
-          <a href="tel:+923070655275" class="btn btn-secondary" style="width:100%;">
+          <a href="tel:<?= e(mta_store_phone_digits()) ?>" class="btn btn-secondary" style="width:100%;">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
-            <span>Call Us for Inquiry (0307-0655275)</span>
+            <span>Call Us for Inquiry (<?= e(mta_setting('store_phone', mta_setting('phone_display', '0307-0655275'))) ?>)</span>
           </a>
         <?php elseif ($status === 3): ?>
           <div class="alert alert-warning" style="background:#FEF3C7; color:#92400E; padding:1rem; border-radius:12px;">
@@ -211,7 +213,7 @@ $shareWaUrl = mta_share_whatsapp_url($title, $sellPrice, $cleanProductUrl);
         <div>&#10003; <strong>Warranty:</strong> <span style="color:var(--text); font-weight:700;">We Offer 3 Days Check Warranty Only</span> (Test upon arrival).</div>
         <div>&#10003; <strong>Returns & Refunds:</strong> <span style="color:var(--text); font-weight:700;">No Refund, Exchange can be made only for certain circumstances</span>.</div>
         <div>&#10003; <strong>Courier Charges:</strong> <span style="color:var(--text); font-weight:700;">The Customer has to Return parcel with their own money & courier</span>.</div>
-        <div>&#10003; <strong>Payment:</strong> Cash on Delivery (COD) &bull; <strong style="color: var(--danger, #DC2626);">Rs. 100/- Advance Security Payment Required</strong> (Order Confirmation).</div>
+        <div>&#10003; <strong>Payment:</strong> Cash on Delivery (COD) &bull; <strong style="color: var(--danger, #DC2626);"><?php if ((string)mta_setting('advance_payment_required', '1') === '1'): ?><?= mta_money_precise(mta_setting('advance_minimum_amount', 100)) ?> advance required before dispatch<?php else: ?>No advance payment required<?php endif; ?></strong>.</div>
         <div>&#10003; <strong>Store Pickup:</strong> Al-Quresh Phase 3, Sher Shah Road, Multan.</div>
       </div>
 
@@ -269,7 +271,7 @@ $shareWaUrl = mta_share_whatsapp_url($title, $sellPrice, $cleanProductUrl);
             </tr>
             <tr>
               <th style="padding:0.75rem 1rem; color:var(--text-muted); font-weight:600; background:var(--surface-2);">Delivery & Payment</th>
-              <td style="padding:0.75rem 1rem;">Cash on Delivery (COD) Nationwide &bull; Rs. 100/- Advance Security Payment &bull; 24-48h Multan, 2-4 Days Nationwide</td>
+              <td style="padding:0.75rem 1rem;">Cash on Delivery (COD) Nationwide &bull; <?php if ((string)mta_setting('advance_payment_required', '1') === '1'): ?><?= mta_money_precise(mta_setting('advance_minimum_amount', 100)) ?> advance before dispatch<?php else: ?>No required advance<?php endif; ?> &bull; 24-48h Multan, 2-4 Days Nationwide</td>
             </tr>
           </tbody>
         </table>
@@ -365,7 +367,24 @@ $shareWaUrl = mta_share_whatsapp_url($title, $sellPrice, $cleanProductUrl);
 
 </div>
 
+<style>
+  .product-gallery-thumb.is-selected { border-color: var(--accent-strong) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-strong) 35%, transparent); }
+  .product-gallery-thumb:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 3px; }
+</style>
+
 <script>
+document.querySelectorAll('.product-gallery-thumb').forEach(function(button) {
+  button.addEventListener('click', function() {
+    var main = document.getElementById('main-product-img');
+    main.src = this.dataset.image;
+    main.alt = this.dataset.alt || main.alt;
+    document.querySelectorAll('.product-gallery-thumb').forEach(function(item) {
+      item.classList.remove('is-selected'); item.setAttribute('aria-pressed', 'false');
+    });
+    this.classList.add('is-selected'); this.setAttribute('aria-pressed', 'true');
+  });
+});
+
 document.addEventListener('DOMContentLoaded', function() {
   if (window.innerWidth <= 768) {
     document.body.classList.add('has-product-sticky-bar');
@@ -381,16 +400,19 @@ document.addEventListener('DOMContentLoaded', function() {
 function updateDeliveryEstimate(city) {
   const resultDiv = document.getElementById('delivery-calc-result');
   const price = <?= (float)$sellPrice ?>;
+  const freeThreshold = <?= (float)($deliveryPolicy['free_threshold'] ?? 5000) ?>;
+  const multanCharge = <?= (float)($deliveryPolicy['multan_charge'] ?? 100) ?>;
+  const standardCharge = <?= (float)($deliveryPolicy['standard_charge'] ?? 250) ?>;
   
-  if (price >= 5000) {
-    resultDiv.innerHTML = '&#10003; <strong>FREE DELIVERY</strong> (Cart value is Rs. 5,000 or above!)';
+  if (freeThreshold > 0 && price >= freeThreshold) {
+    resultDiv.innerHTML = '&#10003; <strong>FREE DELIVERY</strong> (This item meets the configured threshold.)';
     return;
   }
   
   if (city === 'multan') {
-    resultDiv.innerHTML = 'Multan Delivery: <strong>Rs. 100</strong> (Cash on Delivery). Free on 2nd order!';
+    resultDiv.innerHTML = 'Multan Delivery: <strong>Rs. ' + multanCharge.toLocaleString() + '</strong> (Cash on Delivery). Free on 2nd order!';
   } else {
-    resultDiv.innerHTML = 'Nationwide Courier Delivery: <strong>Rs. 250</strong> (Cash on Delivery). Free over Rs. 5,000.';
+    resultDiv.innerHTML = 'Nationwide Courier Delivery: <strong>Rs. ' + standardCharge.toLocaleString() + '</strong> (Cash on Delivery).';
   }
 }
 </script>

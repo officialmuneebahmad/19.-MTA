@@ -107,4 +107,21 @@ class Cache
             }
         }
     }
+
+    /** Flush page entries and report incomplete invalidation to the caller. */
+    public static function flushStrict(?callable $unlinker = null): bool
+    {
+        if (!is_dir(self::$cacheDir) && !@mkdir(self::$cacheDir, 0755, true) && !is_dir(self::$cacheDir)) {
+            return false;
+        }
+        $ok = true;
+        $files = glob(self::$cacheDir . '/*');
+        if ($files === false) { return false; }
+        foreach ($files as $file) {
+            if (!is_file($file) || (!str_ends_with($file, '.html') && !str_ends_with($file, '.path'))) { continue; }
+            $removed = $unlinker ? (bool)$unlinker($file) : @unlink($file);
+            if (!$removed && is_file($file)) { $ok = false; }
+        }
+        return $ok;
+    }
 }

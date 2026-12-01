@@ -118,10 +118,17 @@ foreach ($cartItems as $item) {
           <?= mta_money($subtotal) ?>
         </div>
         <div style="font-size: 0.85rem; color: var(--success); font-weight: 600; margin-top: 0.35rem;">
-          <?php if ($subtotal >= 5000): ?>
+          <?php if (($deliveryPolicy['free_threshold'] ?? 5000) > 0 && $subtotal >= $deliveryPolicy['free_threshold']): ?>
             &#10003; Qualified for <strong>FREE DELIVERY</strong> across Pakistan!
+          <?php elseif (($deliveryPolicy['free_threshold'] ?? 5000) <= 0): ?>
+            Standard delivery charges apply to this order.
           <?php else: ?>
-            Add <?= mta_money(5000 - $subtotal) ?> more for <strong>FREE DELIVERY</strong>!
+            Add <?= mta_money_precise($deliveryPolicy['free_threshold'] - $subtotal) ?> more for <strong>FREE DELIVERY</strong>!
+          <?php endif; ?>
+        </div>
+        <div style="font-size:0.85rem; color:var(--text-muted); margin-top:0.35rem;">
+          <?php if (($deliveryPolicy['free_threshold'] ?? 5000) > 0 && $subtotal >= $deliveryPolicy['free_threshold']): ?>Delivery charge: <strong>FREE</strong> at this subtotal.
+          <?php else: ?>Estimated delivery at checkout: <strong>Multan <?= mta_money_precise($deliveryPolicy['multan_charge'] ?? 100) ?></strong> · <strong>Other cities <?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?></strong>.
           <?php endif; ?>
         </div>
       </div>

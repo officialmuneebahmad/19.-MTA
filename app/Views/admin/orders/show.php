@@ -179,7 +179,7 @@ $waCustomerUrl = mta_whatsapp_url($order['customer_phone'], $waMsg);
           <?= mta_csrf_field() ?>
           <div class="form-group" style="margin-bottom: 1rem;">
             <label class="form-label">Advance Amount (PKR) <span style="color: var(--mta-red, #EF4444);">*</span></label>
-            <input type="number" name="advance_amount" value="<?= (float)($order['advance_amount'] ?? 0) > 0 ? (int)$order['advance_amount'] : 500 ?>" min="1" step="1" required class="form-control">
+            <input type="number" name="advance_amount" value="<?= (float)($order['advance_amount'] ?? 0) > 0 ? e((string)$order['advance_amount']) : e((string)mta_setting('advance_minimum_amount', 100)) ?>" min="0.01" step="0.01" required class="form-control">
           </div>
           <div class="form-group" style="margin-bottom: 1.25rem;">
             <label class="form-label">Reference / TID (JazzCash / EasyPaisa / Bank) <span style="color: var(--mta-red, #EF4444); font-weight: 700;">* Mandatory</span></label>

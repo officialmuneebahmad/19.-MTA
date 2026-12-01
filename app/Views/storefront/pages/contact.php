@@ -27,7 +27,7 @@
 
           <div>
             <strong>Phone & WhatsApp:</strong><br>
-            <a href="tel:+923070655275" style="color: var(--accent-strong); font-weight: 700;">0307-0655275</a>
+            <a href="tel:<?= e(mta_store_phone_digits()) ?>" style="color: var(--accent-strong); font-weight: 700;"><?= e(mta_setting('store_phone', mta_setting('phone_display', '0307-0655275'))) ?></a>
           </div>
 
           <div>

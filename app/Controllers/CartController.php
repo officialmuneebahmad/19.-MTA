@@ -13,6 +13,7 @@ use App\Core\Response;
 use App\Core\Session;
 use App\Core\View;
 use App\Services\SeoService;
+use App\Services\DeliveryCalculator;
 
 class CartController
 {
@@ -65,6 +66,7 @@ class CartController
         $resp = new Response();
         return $resp->html(View::render('storefront/cart', [
             'cartItems' => $cartItems,
+            'deliveryPolicy' => DeliveryCalculator::policy(),
             'breadcrumbs' => $breadcrumbs,
             'meta_title' => SeoService::title('Shopping Cart'),
             'meta_description' => 'Review your shopping cart at Multan Tech Accessories. Fast Cash on Delivery across Pakistan.',

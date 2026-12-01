@@ -102,9 +102,6 @@ class SupplierSyncService
             $this->db->beginTransaction();
 
             // Pricing rules from settings/config
-            $markupPercent = (float)mta_setting('markup_percent', mta_config('pricing.default_percent', 10));
-            $markupFixed = (float)mta_setting('markup_fixed', mta_config('pricing.default_fixed', 0));
-            $roundTo = max(1, (int)mta_setting('markup_round_to', mta_config('pricing.round_to', 10)));
 
             $seenSupplierIds = [];
 
@@ -173,7 +170,7 @@ class SupplierSyncService
                 };
 
                 // Calculate Selling Price via Master Pricing Engine
-                $sellPrice = $this->calculateSellingPrice($supplierPrice, $markupPercent, $markupFixed, $roundTo);
+                $sellPrice = (float)PricingService::sellPrice($supplierPrice);
 
                 // Compute deterministic MD5 content hash (incorporates PricingService settings signature)
                 $pricingHash = PricingService::getSettingsHash();
@@ -262,6 +259,9 @@ class SupplierSyncService
                                 $existing['id'],
                             ]
                         );
+                        if (!in_array('primary_image_url', $manualOverrides, true) && $imageUrl !== '') {
+                            $this->syncSupplierPrimaryImage((int)$existing['id'], $imageUrl, $savedTitle);
+                        }
                         $stats['updated_count']++;
                     }
                 } else {
@@ -297,6 +297,10 @@ class SupplierSyncService
                             $contentHash,
                         ]
                     );
+                    $newProductId = (int)$this->db->lastInsertId();
+                    if ($imageUrl !== '') {
+                        $this->syncSupplierPrimaryImage($newProductId, $imageUrl, $title);
+                    }
                     $stats['imported_count']++;
                 }
             }
@@ -578,6 +582,29 @@ class SupplierSyncService
                   AND products.is_published = 1
             )"
         );
+    }
+
+    /** Synchronize only the feed's single verified ProductImage field. Admin gallery rows remain intact. */
+    private function syncSupplierPrimaryImage(int $productId, string $imageUrl, string $title): void
+    {
+        $existing = $this->db->fetch('SELECT id FROM product_images WHERE product_id = ? AND url = ? LIMIT 1', [$productId, $imageUrl]);
+        if ($existing) {
+            $this->db->execute('UPDATE product_images SET is_primary = 1 WHERE id = ? AND product_id = ?', [$existing['id'], $productId]);
+            $this->db->execute('UPDATE product_images SET is_primary = 0 WHERE product_id = ? AND id != ?', [$productId, $existing['id']]);
+            return;
+        }
+        // Only replace a prior supplier URL row, never an admin upload or manual gallery item.
+        $rows = $this->db->fetchAll('SELECT id, url, local_path FROM product_images WHERE product_id = ? ORDER BY is_primary DESC, sort_order ASC, id ASC', [$productId]);
+        foreach ($rows as $row) {
+            if (str_contains((string)$row['url'], 'computerzone.pk') && empty($row['local_path'])) {
+                $this->db->execute('UPDATE product_images SET url = ?, alt_text = ?, is_primary = 1 WHERE id = ? AND product_id = ?', [$imageUrl, $title, $row['id'], $productId]);
+                $this->db->execute('UPDATE product_images SET is_primary = 0 WHERE product_id = ? AND id != ?', [$productId, $row['id']]);
+                return;
+            }
+        }
+        $maxOrder = (int)$this->db->fetchColumn('SELECT COALESCE(MAX(sort_order), -1) FROM product_images WHERE product_id = ?', [$productId]);
+        $this->db->execute('UPDATE product_images SET is_primary = 0 WHERE product_id = ?', [$productId]);
+        $this->db->execute('INSERT INTO product_images (product_id,url,alt_text,sort_order,is_primary,created_at) VALUES (?,?,?,?,1,CURRENT_TIMESTAMP)', [$productId, $imageUrl, $title, $maxOrder + 1]);
     }
 
     public function resolveToken(?string $overrideToken = null): string

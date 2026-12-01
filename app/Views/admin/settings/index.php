@@ -121,19 +121,19 @@ $adminPath = mta_admin_path();
       <div class="settings-grid-3col">
         <div class="form-group">
           <label class="form-label">Free Delivery Threshold (PKR)</label>
-          <input type="number" name="delivery_free_threshold" value="<?= (int)($settings['delivery_free_threshold'] ?? 5000) ?>" class="form-control" required>
-          <div class="form-help">Orders above this amount qualify for zero delivery fee.</div>
+          <input type="number" name="delivery_free_threshold" min="0" step="0.01" value="<?= e($settings['delivery_free_threshold'] ?? '5000') ?>" class="form-control" required>
+          <div class="form-help">Orders at or above this amount qualify for zero delivery fee. Set to 0 to disable the subtotal rule.</div>
         </div>
 
         <div class="form-group">
           <label class="form-label">Multan Local Delivery (PKR)</label>
-          <input type="number" name="delivery_multan_charge" value="<?= (int)($settings['delivery_multan_charge'] ?? 100) ?>" class="form-control" required>
+          <input type="number" name="delivery_multan_charge" min="0" step="0.01" value="<?= e($settings['delivery_multan_charge'] ?? '100') ?>" class="form-control" required>
           <div class="form-help">Special rate for local Multan city residents.</div>
         </div>
 
         <div class="form-group">
           <label class="form-label">Nationwide Delivery (PKR)</label>
-          <input type="number" name="delivery_standard_charge" value="<?= (int)($settings['delivery_standard_charge'] ?? 250) ?>" class="form-control" required>
+          <input type="number" name="delivery_standard_charge" min="0" step="0.01" value="<?= e($settings['delivery_standard_charge'] ?? '250') ?>" class="form-control" required>
           <div class="form-help">Standard rate for Lahore, Karachi, Islamabad, etc.</div>
         </div>
       </div>
@@ -212,14 +212,14 @@ $adminPath = mta_admin_path();
         <div class="form-group">
           <label class="form-label">Require Advance Payment for Dispatch</label>
           <select name="advance_payment_required" class="form-control">
-            <option value="0" <?= ($settings['advance_payment_required'] ?? '0') === '0' ? 'selected' : '' ?>>Optional (Pure COD accepted)</option>
-            <option value="1" <?= ($settings['advance_payment_required'] ?? '') === '1' ? 'selected' : '' ?>>Mandatory for High-Value Orders</option>
+            <option value="0" <?= ($settings['advance_payment_required'] ?? '1') === '0' ? 'selected' : '' ?>>Optional (Pure COD accepted)</option>
+            <option value="1" <?= ($settings['advance_payment_required'] ?? '1') === '1' ? 'selected' : '' ?>>Required before dispatch</option>
           </select>
         </div>
 
         <div class="form-group">
           <label class="form-label">Standard Minimum Advance (PKR)</label>
-          <input type="number" name="advance_minimum_amount" value="<?= (int)($settings['advance_minimum_amount'] ?? 500) ?>" class="form-control">
+          <input type="number" name="advance_minimum_amount" min="0" step="0.01" value="<?= e($settings['advance_minimum_amount'] ?? '100') ?>" class="form-control">
         </div>
       </div>
     </div>
@@ -236,13 +236,21 @@ $adminPath = mta_admin_path();
       <div class="settings-grid-2col">
         <div class="form-group">
           <label class="form-label">Google AdSense Publisher ID</label>
-          <input type="text" name="adsense_client_id" value="<?= e($settings['adsense_client_id'] ?? '') ?>" placeholder="ca-pub-XXXXXXXXXXXXXXXX" class="form-control">
+          <input type="text" name="adsense_client_id" value="<?= e($settings['adsense_client_id'] ?? $settings['adsense_publisher_id'] ?? '') ?>" placeholder="ca-pub-XXXXXXXXXXXXXXXX" class="form-control">
         </div>
 
         <div class="form-group">
           <label class="form-label">Google Analytics 4 Measurement ID</label>
-          <input type="text" name="google_analytics_id" value="<?= e($settings['google_analytics_id'] ?? '') ?>" placeholder="G-XXXXXXXXXX" class="form-control">
+          <input type="text" name="google_analytics_id" value="<?= e($settings['google_analytics_id'] ?? 'GTM-NSR7DDL8') ?>" placeholder="G-XXXXXXXXXX or GTM-XXXXXXXX" class="form-control">
         </div>
+      </div>
+
+      <div class="form-group" style="max-width:360px;">
+        <label class="form-label">AdSense placements</label>
+        <select name="adsense_enabled" class="form-control">
+          <option value="0" <?= ($settings['adsense_enabled'] ?? '0') === '0' ? 'selected' : '' ?>>Disabled</option>
+          <option value="1" <?= ($settings['adsense_enabled'] ?? '0') === '1' ? 'selected' : '' ?>>Enabled (subject to visitor consent)</option>
+        </select>
       </div>
 
       <div class="settings-grid-4col">
@@ -252,7 +260,7 @@ $adminPath = mta_admin_path();
         </div>
         <div class="form-group">
           <label class="form-label">SMTP Port</label>
-          <input type="number" name="smtp_port" value="<?= (int)($settings['smtp_port'] ?? 465) ?>" class="form-control">
+          <input type="number" name="smtp_port" min="1" max="65535" step="1" value="<?= (int)($settings['smtp_port'] ?? 465) ?>" class="form-control">
         </div>
         <div class="form-group">
           <label class="form-label">SMTP Username</label>

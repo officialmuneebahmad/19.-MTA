@@ -32,7 +32,7 @@
     <h3 style="font-size: 1.1rem; font-weight: 700; margin: 1.25rem 0 0.5rem;">1.1 Personal Information Provided by Customers</h3>
     <ul style="margin-left: 1.5rem; margin-bottom: 1.25rem; display: flex; flex-direction: column; gap: 0.45rem;">
       <li><strong>Order &amp; Delivery Details:</strong> Full name, mobile or WhatsApp number, delivery street address, city, postal/area details, ordered items, and optional delivery notes.</li>
-      <li><strong>Advance Security Payment Verification:</strong> When you pay the required <strong>Rs. 100/- Advance Security Payment</strong> (via JazzCash, EasyPaisa, or bank transfer) to confirm and reserve an order, we record the payment amount and Transaction ID / reference you provide for order verification. We do not collect or store full bank PINs or card credentials on our website.</li>
+      <li><strong>Advance Payment Verification:</strong> <?php if ((string)mta_setting('advance_payment_required', '1') === '1'): ?>When you pay the configured advance (minimum <?= mta_money_precise(mta_setting('advance_minimum_amount', 100)) ?>) via JazzCash, EasyPaisa, or bank transfer, we record the payment amount and transaction reference for order verification.<?php else: ?>If you voluntarily pay an advance via JazzCash, EasyPaisa, or bank transfer, we record the payment amount and transaction reference for order verification.<?php endif; ?> We do not collect or store full bank PINs or card credentials on our website.</li>
       <li><strong>Support &amp; Inquiry Submissions:</strong> Name, phone number, email address (where provided), and message contents submitted through our <a href="/contact" style="color: var(--accent-strong); text-decoration: underline;">Contact Us</a> form or sent via WhatsApp.</li>
     </ul>
 
@@ -44,7 +44,7 @@
 
     <h2 style="font-size: 1.4rem; margin: 2rem 0 0.75rem;">2. How We Use Customer Information</h2>
     <ul style="margin-left: 1.5rem; margin-bottom: 1.5rem; display: flex; flex-direction: column; gap: 0.5rem;">
-      <li><strong>Order Confirmation &amp; Fulfillment:</strong> Preparing parcels, verifying your Rs. 100/- Advance Security Payment, calculating the remaining payable Cash on Delivery (COD) balance, and generating invoices and tracking references.</li>
+      <li><strong>Order Confirmation &amp; Fulfillment:</strong> Preparing parcels, verifying any applicable advance payment, calculating the remaining payable Cash on Delivery (COD) balance, and generating invoices and tracking references.</li>
       <li><strong>Customer Support &amp; Warranty Handling:</strong> Responding to compatibility questions, confirming delivery schedules, and reviewing requests under our 3-day checking warranty.</li>
       <li><strong>Security &amp; Abuse Prevention:</strong> Protecting checkout, contact forms, and administrative endpoints via CSRF tokens, rate limiting, and IP-based abuse checks.</li>
       <li><strong>Site Improvement &amp; Measurement:</strong> Measuring aggregate store traffic and guide readership when you grant Analytics consent.</li>

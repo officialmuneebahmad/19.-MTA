@@ -89,18 +89,18 @@ $adminPath = mta_admin_path();
         <div class="form-group">
           <label class="form-label">Destination City *</label>
           <select name="city" id="wa-order-city" class="form-control" required>
-            <option value="Multan">Multan (Local Delivery - Rs. 100)</option>
-            <option value="Lahore">Lahore (Standard - Rs. 250)</option>
-            <option value="Karachi">Karachi (Standard - Rs. 250)</option>
-            <option value="Islamabad">Islamabad (Standard - Rs. 250)</option>
-            <option value="Rawalpindi">Rawalpindi (Standard - Rs. 250)</option>
-            <option value="Faisalabad">Faisalabad (Standard - Rs. 250)</option>
-            <option value="Peshawar">Peshawar (Standard - Rs. 250)</option>
-            <option value="Gujranwala">Gujranwala (Standard - Rs. 250)</option>
-            <option value="Sialkot">Sialkot (Standard - Rs. 250)</option>
-            <option value="Quetta">Quetta (Standard - Rs. 250)</option>
-            <option value="Bahawalpur">Bahawalpur (Standard - Rs. 250)</option>
-            <option value="Other">Other City / District (Standard - Rs. 250)</option>
+            <option value="Multan">Multan (Local - <?= mta_money_precise($deliveryPolicy['multan_charge'] ?? 100) ?>)</option>
+            <option value="Lahore">Lahore (Standard - <?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?>)</option>
+            <option value="Karachi">Karachi (Standard - <?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?>)</option>
+            <option value="Islamabad">Islamabad (Standard - <?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?>)</option>
+            <option value="Rawalpindi">Rawalpindi (Standard - <?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?>)</option>
+            <option value="Faisalabad">Faisalabad (Standard - <?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?>)</option>
+            <option value="Peshawar">Peshawar (Standard - <?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?>)</option>
+            <option value="Gujranwala">Gujranwala (Standard - <?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?>)</option>
+            <option value="Sialkot">Sialkot (Standard - <?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?>)</option>
+            <option value="Quetta">Quetta (Standard - <?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?>)</option>
+            <option value="Bahawalpur">Bahawalpur (Standard - <?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?>)</option>
+            <option value="Other">Other City / District (Standard - <?= mta_money_precise($deliveryPolicy['standard_charge'] ?? 250) ?>)</option>
           </select>
         </div>
 
@@ -148,7 +148,7 @@ $adminPath = mta_admin_path();
       <div style="background:var(--admin-surface-muted); border:1px solid var(--admin-card-border); border-radius:var(--radius-md); padding:1rem; margin-bottom:1.25rem; font-size:0.875rem;">
         <div style="display:flex; justify-content:space-between; margin-bottom:0.35rem;">
           <span style="color:var(--admin-text-muted);">Estimated Delivery:</span>
-          <span id="wa-calc-delivery" style="font-weight:600;">Rs. 100 (Free above Rs. 5,000)</span>
+          <span id="wa-calc-delivery" style="font-weight:600;"><?= mta_money_precise($deliveryPolicy['multan_charge'] ?? 100) ?><?php if (($deliveryPolicy['free_threshold'] ?? 5000) > 0): ?> (Free from <?= mta_money_precise($deliveryPolicy['free_threshold']) ?>)<?php else: ?> (Free-delivery threshold disabled)<?php endif; ?></span>
         </div>
         <div style="display:flex; justify-content:space-between; font-weight:700; color:var(--mta-orange); font-size:1rem; border-top:1px dashed var(--admin-card-border); padding-top:0.5rem; margin-top:0.35rem;">
           <span>Outstanding COD Collection:</span>
@@ -232,6 +232,9 @@ document.addEventListener('DOMContentLoaded', function () {
   const advanceInput = document.getElementById('wa-order-advance');
   const calcDelivery = document.getElementById('wa-calc-delivery');
   const calcCod = document.getElementById('wa-calc-cod');
+  const freeThreshold = <?= (float)($deliveryPolicy['free_threshold'] ?? 5000) ?>;
+  const multanCharge = <?= (float)($deliveryPolicy['multan_charge'] ?? 100) ?>;
+  const standardCharge = <?= (float)($deliveryPolicy['standard_charge'] ?? 250) ?>;
 
   function updateCalc() {
     if (!productSelect) return;
@@ -242,17 +245,17 @@ document.addEventListener('DOMContentLoaded', function () {
     const isMultan = (citySelect.value || '').toLowerCase() === 'multan';
 
     const subtotal = price * qty;
-    let delivery = 250;
-    if (subtotal >= 5000) {
+    let delivery = standardCharge;
+    if (freeThreshold > 0 && subtotal >= freeThreshold) {
       delivery = 0;
     } else if (isMultan) {
-      delivery = 100;
+      delivery = multanCharge;
     }
 
     const total = subtotal + (price > 0 ? delivery : 0);
     const cod = Math.max(0, total - advance);
 
-    calcDelivery.textContent = delivery === 0 ? 'FREE (Orders over Rs. 5,000)' : 'Rs. ' + delivery.toLocaleString();
+    calcDelivery.textContent = delivery === 0 ? 'FREE (Orders meeting configured threshold)' : 'Rs. ' + delivery.toLocaleString();
     calcCod.textContent = price > 0 ? 'Rs. ' + cod.toLocaleString() : 'Select a product';
   }
 

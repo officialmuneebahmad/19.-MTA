@@ -165,7 +165,7 @@
       </div>
       <div>
         <h3 class="trust-title">Free Delivery Rules</h3>
-        <p class="trust-desc">Free delivery on orders above Rs. 5,000 and 100% free delivery on your second order.</p>
+        <p class="trust-desc"><?php $deliveryThreshold = (float)mta_setting('delivery_free_threshold', 5000); ?><?= $deliveryThreshold > 0 ? 'Free delivery on orders of ' . mta_money_precise($deliveryThreshold) . ' or more' : 'Delivery charges are shown at checkout' ?> and 100% free delivery on your second order.</p>
       </div>
     </div>
 
@@ -175,7 +175,7 @@
       </div>
       <div>
         <h3 class="trust-title">Instant WhatsApp Support</h3>
-        <p class="trust-desc">Got questions about compatibility? Chat directly with Muneeb Ahmad at 0307-0655275.</p>
+        <p class="trust-desc">Got questions about compatibility? Chat directly with Muneeb Ahmad at <?= e(mta_setting('store_phone', mta_setting('phone_display', '0307-0655275'))) ?>.</p>
       </div>
     </div>
   </section>
@@ -222,10 +222,10 @@
     <h2 style="font-size:1.5rem; margin-bottom:1rem;">About Multan Tech Accessories</h2>
     <div style="font-size:0.95rem; line-height:1.8; color:var(--text-muted); max-width:850px;">
       <p style="margin-bottom:1rem;">
-        <strong>Multan Tech Accessories</strong> was founded and developed by <strong>Muneeb Ahmad</strong> with a single mission: to provide authentic, high-quality computer and mobile accessories to Pakistani consumers without the guesswork or inflated prices.
+        <strong><?= e(mta_setting('site_name', 'Multan Tech Accessories')) ?></strong> was founded and developed by <strong>Muneeb Ahmad</strong> with a single mission: to provide authentic, high-quality computer and mobile accessories to Pakistani consumers without the guesswork or inflated prices.
       </p>
       <p style="margin-bottom:1rem;">
-        Operating from our physical location at <em>Al-Quresh Phase 3, Sher Shah Road, Multan</em>, we curate branded and reliable tech accessories including GaN fast chargers, braided USB-C cables, Bluetooth speakers, gaming peripherals, and storage memory. Product listings combine supplier specifications with Multan Tech Accessories editorial formatting, backed by our 3-day checking warranty and nationwide delivery with Rs. 100/- Advance Security Payment confirmation.
+        Operating from our physical location at <em><?= e(mta_setting('store_address', 'Al-Quresh Phase 3, Sher Shah Road, Multan, Punjab, Pakistan')) ?></em>, we curate branded and reliable tech accessories including GaN fast chargers, braided USB-C cables, Bluetooth speakers, gaming peripherals, and storage memory. Product listings combine supplier specifications with Multan Tech Accessories editorial formatting, backed by our 3-day checking warranty and <?= (string)mta_setting('advance_payment_required', '1') === '1' ? 'configured advance payment before dispatch' : 'Cash on Delivery without a required advance payment' ?>.
       </p>
       <p>
         Whether you are setting up an office workstation, building a gaming battle station, or looking for reliable mobile accessories, we deliver promptly with <strong>Cash on Delivery</strong> across all of Pakistan. For orders in Multan, we provide the lowest local delivery charges and direct store pickup.

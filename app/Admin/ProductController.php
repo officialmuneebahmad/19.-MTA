@@ -124,7 +124,7 @@ class ProductController
         $categories = $db->fetchAll("SELECT id, name FROM categories ORDER BY name ASC");
         $brands = $db->fetchAll("SELECT id, name FROM brands ORDER BY name ASC");
         $productImages = $db->fetchAll(
-            "SELECT * FROM product_images WHERE product_id = ? ORDER BY is_primary DESC, sort_order ASC, id ASC",
+            "SELECT * FROM product_images WHERE product_id = ? ORDER BY sort_order ASC, id ASC",
             [$id]
         );
         if (empty($productImages) && !empty($product['primary_image_url'])) {
@@ -188,46 +188,12 @@ class ProductController
         $metaTitle = trim((string)$request->post('meta_title', ''));
         $metaDesc = trim((string)$request->post('meta_description', ''));
         $descHtml = trim((string)$request->post('description_html', ''));
-        $primaryImageUrl = trim((string)$request->post('primary_image_url', $product['primary_image_url'] ?? ''));
-        $galleryImagesRaw = $request->post('gallery_images', []);
-        $galleryImages = is_array($galleryImagesRaw) ? $galleryImagesRaw : [];
-        $upload = $request->file('primary_image_upload');
-        if ($upload && ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
-            if (($upload['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK || !is_uploaded_file($upload['tmp_name'] ?? '') || ($upload['size'] ?? 0) > 8 * 1024 * 1024) {
-                Session::flash('error', 'Product image upload failed or exceeds the 8 MB limit.');
-                return $resp->redirect($adminPath . '/products/' . $id . '/edit');
-            }
-            $binary = file_get_contents($upload['tmp_name']);
-            $info = $binary !== false ? @getimagesizefromstring($binary) : false;
-            if (!$info || ($info[0] * $info[1]) > 24000000 || !in_array($info['mime'] ?? '', ['image/jpeg', 'image/png', 'image/webp'], true) || !function_exists('imagecreatefromstring') || !function_exists('imagewebp')) {
-                Session::flash('error', 'Use a valid JPEG, PNG, or WebP product image under 24 megapixels.');
-                return $resp->redirect($adminPath . '/products/' . $id . '/edit');
-            }
-            $image = @imagecreatefromstring($binary);
-            $directory = MTA_ROOT . '/assets/images/products';
-            if (!$image || (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory))) {
-                if ($image) { imagedestroy($image); }
-                Session::flash('error', 'The product image could not be processed.');
-                return $resp->redirect($adminPath . '/products/' . $id . '/edit');
-            }
-            $filename = 'admin-' . bin2hex(random_bytes(16)) . '.webp';
-            $saved = imagewebp($image, $directory . '/' . $filename, 84);
-            imagedestroy($image);
-            if (!$saved) {
-                Session::flash('error', 'The product image could not be saved.');
-                return $resp->redirect($adminPath . '/products/' . $id . '/edit');
-            }
-            $primaryImageUrl = '/assets/images/products/' . $filename;
-            $galleryImages = array_values(array_filter($galleryImages, static fn($url): bool => trim((string)$url) !== (string)$product['primary_image_url']));
-            array_unshift($galleryImages, $primaryImageUrl);
+        $galleryResult = $this->prepareProductGallery($id, $product, $request);
+        if ($galleryResult === null) {
+            return $resp->redirect($adminPath . '/products/' . $id . '/edit');
         }
-        foreach (array_merge([$primaryImageUrl], $galleryImages) as $imageUrl) {
-            $imageUrl = trim((string)$imageUrl);
-            if ($imageUrl !== '' && (!filter_var($imageUrl, FILTER_VALIDATE_URL) || !in_array(strtolower((string)parse_url($imageUrl, PHP_URL_SCHEME)), ['http', 'https'], true))) {
-                Session::flash('error', 'Product images must use valid HTTP or HTTPS URLs.');
-                return $resp->redirect($adminPath . '/products/' . $id . '/edit');
-            }
-        }
+        $galleryImages = $galleryResult['images'];
+        $primaryImageUrl = $galleryResult['primary_url'];
 
         $manualOverrides = json_decode((string)($product['manual_overrides'] ?? '[]'), true);
         $manualOverrides = is_array($manualOverrides) ? $manualOverrides : [];
@@ -241,26 +207,13 @@ class ProductController
             $manualOverrides = array_keys($manualOverrides);
         }
 
-        $existingImages = $db->fetchAll('SELECT url FROM product_images WHERE product_id = ? ORDER BY is_primary DESC, sort_order ASC, id ASC', [$id]);
-        $newImages = [];
-        if ($primaryImageUrl !== '') {
-            $newImages[] = $primaryImageUrl;
-        }
+        $oldPrimary = (string)($product['primary_image_url'] ?? '');
+        $imagesChanged = $oldPrimary !== $primaryImageUrl;
         foreach ($galleryImages as $galleryImage) {
-            $galleryImage = trim((string)$galleryImage);
-            if ($galleryImage !== '' && !in_array($galleryImage, $newImages, true)) {
-                $newImages[] = $galleryImage;
+            if (($galleryImage['replace_from'] ?? null) === $oldPrimary || ($galleryImage['remove_from'] ?? null) === $oldPrimary) {
+                $imagesChanged = true;
             }
         }
-        $oldImages = array_values(array_map(static fn(array $image): string => (string)$image['url'], $existingImages));
-        // If gallery has images but primary is empty, use first
-        if (empty($primaryImageUrl) && !empty($galleryImages)) {
-            $primaryImageUrl = trim((string)$galleryImages[0]);
-        }
-        if ($primaryImageUrl !== '' && !in_array($primaryImageUrl, $newImages, true)) {
-            array_unshift($newImages, $primaryImageUrl);
-        }
-        $imagesChanged = $oldImages !== $newImages || (string)($product['primary_image_url'] ?? '') !== $primaryImageUrl;
 
         // If override is set, auto-snap to next value ending in 99
         $notice = "Product #{$id} updated successfully.";
@@ -307,35 +260,7 @@ class ProductController
             );
 
             // Replace only this product's gallery records. Original image files are retained.
-            $db->execute("DELETE FROM product_images WHERE product_id = ?", [$id]);
-            
-            $allImages = [];
-            if (!empty($primaryImageUrl)) {
-                $allImages[] = $primaryImageUrl;
-            }
-            foreach ($galleryImages as $gUrl) {
-                $gUrl = trim((string)$gUrl);
-                if (!empty($gUrl) && !in_array($gUrl, $allImages, true)) {
-                    $allImages[] = $gUrl;
-                }
-            }
-
-            $sortOrder = 0;
-            foreach ($allImages as $imgUrl) {
-                $isPrimary = ($imgUrl === $primaryImageUrl) ? 1 : 0;
-                $db->execute(
-                    "INSERT INTO product_images (product_id, url, alt_text, sort_order, is_primary, created_at)
-                     VALUES (?, ?, ?, ?, ?, ?)",
-                    [
-                        $id,
-                        $imgUrl,
-                        $title,
-                        $sortOrder++,
-                        $isPrimary,
-                        date('Y-m-d H:i:s'),
-                    ]
-                );
-            }
+            $this->saveProductGallery($id, $galleryImages, $primaryImageUrl, $title);
             $db->commit();
         } catch (\Throwable $e) {
             if ($db->inTransaction()) {
@@ -454,5 +379,193 @@ class ProductController
         foreach (['/', '/best-sellers', '/categories', '/brands'] as $path) {
             \App\Core\Cache::forgetPrefix($path);
         }
+    }
+
+    /** Validate and stage a complete gallery edit. Failed uploads leave the saved gallery untouched. */
+    private function prepareProductGallery(int $productId, array $product, Request $request): ?array
+    {
+        $db = Database::getInstance();
+        $rows = $db->fetchAll('SELECT * FROM product_images WHERE product_id = ? ORDER BY sort_order ASC, id ASC', [$productId]);
+        $images = [];
+        foreach ($rows as $row) {
+            $images[] = ['id' => (int)$row['id'], 'url' => (string)$row['url'], 'alt_text' => (string)($row['alt_text'] ?: $product['title']), 'is_primary' => (int)$row['is_primary'], 'sort_order' => (int)$row['sort_order'], 'local_path' => $row['local_path'] ?? null];
+        }
+        if (!$images && !empty($product['primary_image_url'])) {
+            $images[] = ['id' => null, 'url' => (string)$product['primary_image_url'], 'alt_text' => (string)$product['title'], 'is_primary' => 1, 'sort_order' => 0, 'local_path' => null];
+        }
+
+        $ids = $request->post('gallery_id', []);
+        $keys = $request->post('gallery_key', []);
+        $urls = $request->post('gallery_url', []);
+        $alts = $request->post('gallery_alt', []);
+        $order = $request->post('gallery_order', []);
+        $primaryId = (int)$request->post('gallery_primary_id', 0);
+        $removeIds = array_map('intval', (array)$request->post('gallery_remove', []));
+        $removeUrls = array_map('strval', (array)$request->post('gallery_remove_url', []));
+        $replaceFiles = $request->file('gallery_replace');
+        $uploadFiles = $request->file('gallery_upload');
+        if ((!is_array($ids) || !$ids) && is_array($request->post('gallery_images', []))) {
+            $legacyUrls = $request->post('gallery_images', []);
+            if ($legacyUrls) {
+                $legacy = [];
+                foreach (array_values($legacyUrls) as $index => $url) {
+                    $url = trim((string)$url);
+                    if ($url !== '') { $legacy[] = ['id'=>null,'url'=>$url,'alt_text'=>(string)$product['title'],'is_primary'=>$index === 0 ? 1 : 0,'sort_order'=>$index,'local_path'=>null]; }
+                }
+                if (count($legacy) > 12) { Session::flash('error', 'A product can have at most 12 gallery images.'); return null; }
+                foreach ($legacy as $image) {
+                    if (!$this->validGalleryImageUrl((string)$image['url'])) { Session::flash('error', 'Gallery images must use HTTPS URLs.'); return null; }
+                }
+                return ['images'=>$legacy, 'primary_url'=>(string)($legacy[0]['url'] ?? '')];
+            }
+        }
+        $byId = [];
+        foreach ($images as $image) {
+            if ($image['id'] !== null) { $byId[$image['id']] = $image; }
+        }
+        $next = [];
+        foreach ((array)$ids as $index => $rawId) {
+            $key = (string)($keys[$index] ?? $index);
+            $imageId = (int)$rawId;
+            $row = $imageId > 0 ? ($byId[$imageId] ?? null) : null;
+            if ($imageId > 0 && !$row) {
+                Session::flash('error', 'A gallery image did not belong to this product. Reload and try again.');
+                return null;
+            }
+            if ($row === null) {
+                $url = trim((string)($urls[$index] ?? ''));
+                if ($url === '') { continue; }
+                $row = ['id' => null, 'url' => $url, 'local_path' => null, 'alt_text' => '', 'sort_order' => 0];
+            }
+            if (in_array($imageId, $removeIds, true) || in_array((string)$row['url'], $removeUrls, true)) { continue; }
+            $row['url'] = trim((string)($urls[$index] ?? $row['url']));
+            $row['alt_text'] = trim((string)($alts[$index] ?? $row['alt_text'])) ?: (string)$product['title'];
+            $row['sort_order'] = max(0, (int)($order[$index] ?? count($next)));
+            $row['is_primary'] = ($imageId > 0 && $primaryId === $imageId) ? 1 : 0;
+            $row['replace_from'] = null;
+            $row['remove_from'] = null;
+            $file = $this->fileAt($replaceFiles, $key);
+            if ($file && ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                $newPath = $this->storeProductImage($file);
+                if ($newPath === null) { return null; }
+                $row['replace_from'] = $row['url'];
+                $row['url'] = $newPath;
+                $row['local_path'] = $newPath;
+            }
+            if (!$this->validGalleryImageUrl($row['url'])) {
+                Session::flash('error', 'Gallery images must be valid HTTPS URLs or owned local image paths.');
+                return null;
+            }
+            $row['file_key'] = $key;
+            $next[] = $row;
+        }
+        // Append newly selected files, with a hard total gallery bound.
+        $uploadKeys = array_keys((array)($uploadFiles['name'] ?? []));
+        foreach ($this->fileEntries($uploadFiles) as $offset => $file) {
+            if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) { continue; }
+            $path = $this->storeProductImage($file);
+            if ($path === null) { return null; }
+            $next[] = ['id' => null, 'url' => $path, 'local_path' => $path, 'alt_text' => (string)$product['title'], 'sort_order' => count($next), 'is_primary' => 0, 'file_key' => 'upload' . (string)($uploadKeys[$offset] ?? $offset)];
+        }
+        $deduped = [];
+        foreach ($next as $image) {
+            if (!isset($deduped[$image['url']])) { $deduped[$image['url']] = $image; }
+        }
+        $next = array_values($deduped);
+        if (count($next) > 12) {
+            Session::flash('error', 'A product can have at most 12 gallery images.');
+            return null;
+        }
+        usort($next, static fn(array $a, array $b): int => $a['sort_order'] <=> $b['sort_order']);
+        if ($next) {
+            $primaryExists = false;
+            foreach ($next as &$image) {
+                $image['is_primary'] = ($image['id'] !== null && (int)$image['id'] === $primaryId) || (!empty($image['is_primary']) && $primaryId === 0) ? 1 : 0;
+                $primaryExists = $primaryExists || (bool)$image['is_primary'];
+            }
+            unset($image);
+            if (!$primaryExists) { $next[0]['is_primary'] = 1; }
+        }
+        $primaryKey = (string)$request->post('gallery_primary_key', '');
+        if ($primaryKey !== '') {
+            foreach ($next as &$image) { $image['is_primary'] = (string)($image['file_key'] ?? '') === $primaryKey ? 1 : 0; }
+            unset($image);
+        }
+        $primary = '';
+        foreach ($next as $image) { if (!empty($image['is_primary'])) { $primary = $image['url']; break; } }
+        $filePrimary = trim((string)$request->post('primary_image_url', ''));
+        if ($primary === '' && $filePrimary !== '' && $this->validGalleryImageUrl($filePrimary) && in_array($filePrimary, array_column($next, 'url'), true)) {
+            $primary = $filePrimary;
+            foreach ($next as &$image) { $image['is_primary'] = $image['url'] === $primary ? 1 : 0; }
+            unset($image);
+        }
+        return ['images' => $next, 'primary_url' => $primary];
+    }
+
+    private function saveProductGallery(int $productId, array $images, string $primaryUrl, string $title): void
+    {
+        $db = Database::getInstance();
+        $existing = $db->fetchAll('SELECT * FROM product_images WHERE product_id = ? ORDER BY id', [$productId]);
+        $existingById = [];
+        foreach ($existing as $row) { $existingById[(int)$row['id']] = $row; }
+        $keptIds = [];
+        foreach ($images as $position => $image) {
+            $isPrimary = $image['url'] === $primaryUrl ? 1 : 0;
+            if (!empty($image['id']) && isset($existingById[(int)$image['id']])) {
+                $id = (int)$image['id'];
+                $db->execute('UPDATE product_images SET url=?, local_path=?, alt_text=?, sort_order=?, is_primary=? WHERE id=? AND product_id=?', [$image['url'], $image['local_path'] ?? null, $image['alt_text'] ?: $title, $position, $isPrimary, $id, $productId]);
+                $keptIds[] = $id;
+            } else {
+                $db->execute('INSERT INTO product_images (product_id,url,local_path,alt_text,sort_order,is_primary,created_at) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)', [$productId,$image['url'],$image['local_path'] ?? null,$image['alt_text'] ?: $title,$position,$isPrimary]);
+            }
+        }
+        foreach ($existingById as $id => $row) {
+            if (!in_array($id, $keptIds, true) && !in_array((string)$row['url'], array_column($images, 'url'), true)) {
+                $db->execute('DELETE FROM product_images WHERE id=? AND product_id=?', [$id, $productId]);
+            }
+        }
+    }
+
+    private function fileAt(?array $files, int|string $key): ?array
+    {
+        if (!$files || !isset($files['name'][$key])) { return null; }
+        return ['name'=>$files['name'][$key], 'type'=>$files['type'][$key] ?? '', 'tmp_name'=>$files['tmp_name'][$key] ?? '', 'error'=>$files['error'][$key] ?? UPLOAD_ERR_NO_FILE, 'size'=>$files['size'][$key] ?? 0];
+    }
+
+    private function fileEntries(?array $files): array
+    {
+        if (!$files || !isset($files['name']) || !is_array($files['name'])) { return []; }
+        $entries = [];
+        foreach (array_keys($files['name']) as $key) { $entry = $this->fileAt($files, $key); if ($entry) { $entries[] = $entry; } }
+        return $entries;
+    }
+
+    private function storeProductImage(array $file): ?string
+    {
+        if (($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'] ?? '') || ($file['size'] ?? 0) > 8 * 1024 * 1024) {
+            Session::flash('error', 'Each product image must upload successfully and be 8 MB or smaller.'); return null;
+        }
+        $binary = file_get_contents($file['tmp_name']);
+        $info = $binary !== false ? @getimagesizefromstring($binary) : false;
+        if (!$info || ($info[0] * $info[1]) > 24000000 || !in_array($info['mime'] ?? '', ['image/jpeg','image/png','image/webp'], true) || !function_exists('imagecreatefromstring') || !function_exists('imagewebp')) {
+            Session::flash('error', 'Use valid JPEG, PNG, or WebP images under 24 megapixels.'); return null;
+        }
+        $image = @imagecreatefromstring($binary);
+        $directory = MTA_ROOT . '/assets/images/products';
+        if (!$image || (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory))) {
+            if ($image) { imagedestroy($image); } Session::flash('error', 'A product image could not be processed.'); return null;
+        }
+        $filename = 'admin-' . bin2hex(random_bytes(16)) . '.webp';
+        $saved = imagewebp($image, $directory . '/' . $filename, 84); imagedestroy($image);
+        if (!$saved) { Session::flash('error', 'A product image could not be saved.'); return null; }
+        return '/assets/images/products/' . $filename;
+    }
+
+    private function validGalleryImageUrl(string $url): bool
+    {
+        if (str_starts_with($url, '/assets/images/products/admin-')) {
+            return preg_match('#^/assets/images/products/admin-[a-f0-9]{32}\.webp$#', $url) === 1;
+        }
+        return filter_var($url, FILTER_VALIDATE_URL) !== false && strtolower((string)parse_url($url, PHP_URL_SCHEME)) === 'https';
     }
 }

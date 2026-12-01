@@ -128,10 +128,10 @@ class HomeController
                 [
                     '@type' => 'Organization',
                     '@id' => mta_url('/#organization'),
-                    'name' => 'Multan Tech Accessories',
+                    'name' => mta_setting('site_name', 'Multan Tech Accessories'),
                     'url' => mta_url(),
                     'logo' => mta_url('/assets/images/logo.png'),
-                    'telephone' => '+923070655275',
+                    'telephone' => mta_store_phone_digits(),
                     'sameAs' => array_values(array_filter([
                         mta_setting('social_facebook', 'https://www.facebook.com/profile.php?id=61590214397707'),
                         mta_setting('social_instagram', 'https://www.instagram.com/multantechaccessories/'),
@@ -139,7 +139,7 @@ class HomeController
                     ])),
                     'address' => [
                         '@type' => 'PostalAddress',
-                        'streetAddress' => 'Al-Quresh Phase 3, Sher Shah Road',
+                        'streetAddress' => mta_setting('store_address', 'Al-Quresh Phase 3, Sher Shah Road, Multan, Punjab, Pakistan'),
                         'addressLocality' => 'Multan',
                         'addressRegion' => 'Punjab',
                         'addressCountry' => 'PK',
@@ -149,7 +149,7 @@ class HomeController
                     '@type' => 'WebSite',
                     '@id' => mta_url('/#website'),
                     'url' => mta_url(),
-                    'name' => 'Multan Tech Accessories',
+                    'name' => mta_setting('site_name', 'Multan Tech Accessories'),
                     'potentialAction' => [
                         '@type' => 'SearchAction',
                         'target' => mta_url('/search?q={search_term_string}'),

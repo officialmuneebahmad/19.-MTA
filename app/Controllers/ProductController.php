@@ -12,6 +12,7 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Core\View;
 use App\Services\SeoService;
+use App\Services\DeliveryCalculator;
 
 class ProductController
 {
@@ -46,9 +47,40 @@ class ProductController
 
         // Load Gallery Images
         $images = $db->fetchAll(
-            "SELECT url, alt_text FROM product_images WHERE product_id = ? ORDER BY is_primary DESC, sort_order ASC",
+            "SELECT id, product_id, url, local_path, alt_text, sort_order, is_primary FROM product_images WHERE product_id = ? ORDER BY sort_order ASC, id ASC",
             [$product['id']]
         );
+        $uniqueImages = [];
+        $seenGalleryUrls = [];
+        foreach ($images as $galleryImage) {
+            $url = trim((string)($galleryImage['url'] ?? ''));
+            if ($url === '') { continue; }
+            if (isset($seenGalleryUrls[$url])) {
+                $duplicateIndex = $seenGalleryUrls[$url];
+                if (!empty($galleryImage['is_primary'])) { $uniqueImages[$duplicateIndex] = $galleryImage; }
+                continue;
+            }
+            $seenGalleryUrls[$url] = count($uniqueImages);
+            $uniqueImages[] = $galleryImage;
+        }
+        $images = array_values($uniqueImages);
+        foreach ($images as $index => $galleryImage) {
+            if ((int)$galleryImage['is_primary'] === 1) {
+                $images[$index]['url'] = mta_product_image($product, 800);
+                $images[$index]['alt_text'] = $galleryImage['alt_text'] ?: $product['title'];
+                break;
+            }
+        }
+        $galleryHasPrimary = false;
+        foreach ($images as $galleryImage) {
+            if (!empty($galleryImage['is_primary'])) { $galleryHasPrimary = true; break; }
+        }
+        if (!$galleryHasPrimary) {
+            array_unshift($images, [
+                'id' => null, 'product_id' => $product['id'], 'url' => $product['primary_image_url'],
+                'alt_text' => $product['title'], 'sort_order' => -1, 'is_primary' => 1,
+            ]);
+        }
 
         // Related Products (Same category, up to 4)
         $relatedProducts = [];
@@ -128,6 +160,7 @@ class ProductController
         $html = View::render('storefront/product', [
             'product' => $product,
             'images' => $images,
+            'deliveryPolicy' => DeliveryCalculator::policy(),
             'relatedProducts' => $relatedProducts,
             'breadcrumbs' => $breadcrumbs,
             'meta_title' => $metaTitle,

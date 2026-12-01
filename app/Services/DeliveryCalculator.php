@@ -2,7 +2,7 @@
 /**
  * Multan Tech Accessories — Delivery Rules Calculator
  * Rules:
- * 1. Free delivery if subtotal >= Rs. 5,000 (configurable)
+ * 1. Free delivery if subtotal meets the configured threshold (zero disables this rule)
  * 2. Free delivery on customer's 2nd order (matched by normalized phone with prior non-cancelled orders)
  * 3. Multan local charge = Rs. 100 (configurable)
  * 4. Other Pakistani cities = Rs. 250 (configurable)
@@ -26,9 +26,10 @@ class DeliveryCalculator
 
     public function calculate(float $subtotal, string $city, string $rawPhone = ''): array
     {
-        $freeThreshold = (float)mta_setting('delivery_free_threshold', mta_config('delivery.free_threshold', 5000));
-        $multanCharge = (float)mta_setting('delivery_multan_charge', mta_config('delivery.multan_charge', 100));
-        $standardCharge = (float)mta_setting('delivery_standard_charge', mta_config('delivery.standard_charge', 250));
+        $policy = self::policy();
+        $freeThreshold = $policy['free_threshold'];
+        $multanCharge = $policy['multan_charge'];
+        $standardCharge = $policy['standard_charge'];
 
         $cleanCity = strtolower(trim($city));
         $isSecondOrder = false;
@@ -47,16 +48,11 @@ class DeliveryCalculator
             }
         }
 
-        // Rule 1: Free above threshold (if enabled / threshold > 0)
-        $freeThresholdSetting = mta_setting('delivery_free_threshold');
-        $freeThreshold = ($freeThresholdSetting !== null && $freeThresholdSetting !== '')
-            ? (float)$freeThresholdSetting
-            : (float)mta_config('delivery.free_threshold', 5000);
-
+        // Rule 1: free delivery at or above the configured threshold; zero disables the threshold rule.
         if ($freeThreshold > 0 && $subtotal >= $freeThreshold && $subtotal > 0) {
             return [
                 'charge' => 0.00,
-                'reason' => 'Free delivery on orders above ' . mta_money($freeThreshold),
+                'reason' => 'Free delivery on orders at or above ' . mta_money_precise($freeThreshold),
                 'is_free' => true,
                 'is_second_order' => $isSecondOrder,
             ];
@@ -87,6 +83,16 @@ class DeliveryCalculator
             'reason' => 'Standard courier delivery across Pakistan',
             'is_free' => false,
             'is_second_order' => false,
+        ];
+    }
+
+    /** The shared policy used by both server totals and customer-facing estimates. */
+    public static function policy(): array
+    {
+        return [
+            'free_threshold' => (float)mta_setting('delivery_free_threshold', mta_config('delivery.free_threshold', 5000)),
+            'multan_charge' => (float)mta_setting('delivery_multan_charge', mta_config('delivery.multan_charge', 100)),
+            'standard_charge' => (float)mta_setting('delivery_standard_charge', mta_config('delivery.standard_charge', 250)),
         ];
     }
 }

@@ -41,7 +41,7 @@ foreach ($cartItems as $item) {
           <div class="form-group" style="margin-bottom: 1.25rem;">
             <label for="city" style="display:block; font-weight:600; font-size:0.875rem; margin-bottom:0.35rem;">City *</label>
             <select id="city" name="city" required onchange="calculateDelivery(this.value)" style="width:100%; min-height:44px; padding:0.65rem 0.85rem; border:1px solid var(--border); border-radius:6px; font-size:1rem; background:var(--surface);">
-              <option value="Multan" selected>Multan (Minimum Local Delivery: Rs. 100)</option>
+              <option value="Multan" selected>Multan (Local Delivery: <?= mta_money_precise($deliveryPolicy['multan_charge'] ?? 100) ?>)</option>
               <option value="Lahore">Lahore</option>
               <option value="Karachi">Karachi</option>
               <option value="Islamabad">Islamabad</option>
@@ -119,14 +119,14 @@ foreach ($cartItems as $item) {
             <div style="display: flex; justify-content: space-between;">
               <span style="color: var(--text-muted);">Delivery Charge:</span>
               <span id="summary-delivery-charge" style="font-weight: 600; color: var(--accent-strong);">
-                <?= $subtotal >= 5000 ? 'FREE' : 'Rs. 100' ?>
+                <?= !empty($deliveryEstimate['is_free']) ? 'FREE' : e(mta_money_precise($deliveryEstimate['charge'])) ?>
               </span>
             </div>
 
             <div style="display: flex; justify-content: space-between; font-size: 1.25rem; font-weight: 800; border-top: 2px solid var(--border); padding-top: 0.75rem; margin-top: 0.5rem;">
               <span>Total Payable:</span>
               <span id="summary-total-payable" style="color: var(--accent-strong); font-family: var(--font-heading);">
-                <?= mta_money($subtotal + ($subtotal >= 5000 ? 0 : 100)) ?>
+                <?= mta_money_precise($subtotal + (float)$deliveryEstimate['charge']) ?>
               </span>
             </div>
           </div>
@@ -160,10 +160,13 @@ foreach ($cartItems as $item) {
 <script>
 function calculateDelivery(city) {
   var subtotal = <?= (float)$subtotal ?>;
-  var isFree = (subtotal >= 5000);
-  var charge = isFree ? 0 : ((city && city.toLowerCase() === 'multan') ? 100 : 250);
-  document.getElementById('summary-delivery-charge').innerText = isFree ? 'FREE' : ('Rs. ' + charge.toLocaleString());
+  var freeThreshold = <?= (float)($deliveryPolicy['free_threshold'] ?? 5000) ?>;
+  var multanCharge = <?= (float)($deliveryPolicy['multan_charge'] ?? 100) ?>;
+  var standardCharge = <?= (float)($deliveryPolicy['standard_charge'] ?? 250) ?>;
+  var isFree = (freeThreshold > 0 && subtotal >= freeThreshold);
+  var charge = isFree ? 0 : ((city && city.toLowerCase() === 'multan') ? multanCharge : standardCharge);
+  document.getElementById('summary-delivery-charge').innerText = isFree ? 'FREE' : ('Rs. ' + charge.toLocaleString(undefined, {minimumFractionDigits: Number.isInteger(charge) ? 0 : 2, maximumFractionDigits: 2}));
   var total = subtotal + charge;
-  document.getElementById('summary-total-payable').innerText = 'Rs. ' + total.toLocaleString();
+  document.getElementById('summary-total-payable').innerText = 'Rs. ' + total.toLocaleString(undefined, {minimumFractionDigits: Number.isInteger(total) ? 0 : 2, maximumFractionDigits: 2});
 }
 </script>

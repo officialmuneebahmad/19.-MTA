@@ -210,7 +210,9 @@ class SeoService
                     '@type' => 'OfferShippingDetails',
                     'shippingRate' => [
                         '@type' => 'MonetaryAmount',
-                        'value' => $sellPrice >= 5000 ? '0.00' : '250.00',
+                    'value' => ((float)mta_setting('delivery_free_threshold', 5000) > 0 && $sellPrice >= (float)mta_setting('delivery_free_threshold', 5000))
+                        ? '0.00'
+                        : number_format((float)mta_setting('delivery_standard_charge', 250), 2, '.', ''),
                         'currency' => 'PKR',
                     ],
                     'shippingDestination' => [
@@ -348,15 +350,15 @@ class SeoService
         $storeFaqs = [
             [
                 'q' => "How does MultanTech's 3-Day Checking Warranty work?",
-                'a' => "We offer a strict 3-Day (72 hours) checking warranty starting from the moment your parcel is delivered by the courier. You must inspect and test the accessory within this window. Any technical defects must be reported to our WhatsApp helpline at 0307-0655275 for exchange assistance.",
+                'a' => "We offer a strict 3-Day (72 hours) checking warranty starting from the moment your parcel is delivered by the courier. You must inspect and test the accessory within this window. Any technical defects must be reported to our WhatsApp helpline at " . (string)mta_setting('store_phone', mta_setting('phone_display', '0307-0655275')) . " for exchange assistance.",
             ],
             [
                 'q' => "What are the shipping charges and delivery timelines across Pakistan?",
-                'a' => "Delivery is Rs. 250 nationwide, or completely FREE on orders over Rs. 5,000. Orders inside Multan arrive in 24–48 hours; shipments to Lahore, Karachi, Islamabad, Rawalpindi, and other cities take 2–4 working days via Trax, Leopards, PostEx, or TCS.",
+                'a' => "Delivery is " . mta_money_precise(mta_setting('delivery_standard_charge', 250)) . " nationwide, or free on orders meeting the configured threshold of " . mta_money_precise(mta_setting('delivery_free_threshold', 5000)) . ". Orders inside Multan arrive in 24–48 hours; shipments nationwide take 2–4 working days.",
             ],
             [
                 'q' => "Can I pay Cash on Delivery (COD) or order via WhatsApp?",
-                'a' => "Yes, Cash on Delivery is available nationwide. You can also order directly by clicking the WhatsApp button or messaging 0307-0655275 with your name, address, and the product title for direct agent booking.",
+                'a' => "Yes, Cash on Delivery is available nationwide. You can also order directly by clicking the WhatsApp button or messaging " . (string)mta_setting('store_phone', mta_setting('phone_display', '0307-0655275')) . " with your name, address, and the product title for direct agent booking.",
             ],
         ];
 

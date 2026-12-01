@@ -98,6 +98,12 @@ function mta_money(float|int|string|null $amount): string {
     return 'Rs.&nbsp;' . number_format($val, 0);
 }
 
+function mta_money_precise(float|int|string|null $amount): string {
+    $value = (float)($amount ?? 0);
+    $digits = abs($value - round($value)) < 0.00001 ? 0 : 2;
+    return 'Rs. ' . number_format($value, $digits);
+}
+
 // ----------------------------------------------------------------------
 // Canonical Domain & URL Helpers
 // ----------------------------------------------------------------------
@@ -167,20 +173,7 @@ function mta_admin_path(string $path = ''): string {
 // Settings Helper (Database Key-Value Store)
 // ----------------------------------------------------------------------
 function mta_setting(string $key, mixed $default = null, bool $refresh = false): mixed {
-    static $cache = null;
-    if ($cache === null || $refresh) {
-        $cache = [];
-        try {
-            $db = \App\Core\Database::getInstance();
-            $rows = $db->fetchAll("SELECT `key`, `value` FROM `settings`");
-            foreach ($rows as $row) {
-                $cache[$row['key']] = $row['value'];
-            }
-        } catch (\Throwable) {
-            // DB not ready yet (e.g. during installer)
-        }
-    }
-    return $cache[$key] ?? $default;
+    return \App\Services\SettingsService::get($key, $default, $refresh);
 }
 
 // ----------------------------------------------------------------------
@@ -199,6 +192,8 @@ function mta_csrf_field(): string {
 // WhatsApp Order / Chat Link Builder
 // ----------------------------------------------------------------------
 function mta_whatsapp_url(string $phone = '923070655275', string $message = ''): string {
+    $configuredPhone = trim((string)mta_setting('store_whatsapp', mta_setting('whatsapp_number', '')));
+    if ($configuredPhone !== '') { $phone = $configuredPhone; }
     $cleanPhone = preg_replace('/\D/', '', $phone);
     if (empty($cleanPhone)) {
         $cleanPhone = '923070655275';
@@ -208,6 +203,15 @@ function mta_whatsapp_url(string $phone = '923070655275', string $message = ''):
         $url .= '?text=' . rawurlencode($message);
     }
     return $url;
+}
+
+function mta_store_phone_digits(): string {
+    $display = trim((string)mta_setting('store_phone', ''));
+    if ($display === '') { $display = (string)mta_setting('phone_display', '0307-0655275'); }
+    $phone = preg_replace('/\D/', '', $display);
+    if (strlen((string)$phone) < 7) { $phone = '03070655275'; }
+    if (str_starts_with((string)$phone, '0')) { $phone = '92' . substr((string)$phone, 1); }
+    return '+' . (string)$phone;
 }
 
 // ----------------------------------------------------------------------

@@ -10,8 +10,11 @@ if (!empty($productImages)) {
     foreach ($productImages as $pImg) {
         if (!empty($pImg['url'])) {
             $initialImages[] = [
+                'id' => $pImg['id'] ?? null,
                 'url' => $pImg['url'],
                 'is_primary' => (!empty($pImg['is_primary']) || $pImg['url'] === $existingPrimary),
+                'alt_text' => $pImg['alt_text'] ?? $product['title'],
+                'sort_order' => $pImg['sort_order'] ?? count($initialImages),
             ];
         }
     }
@@ -203,6 +206,7 @@ if (empty($initialImages) && !empty($existingPrimary)) {
 
     <input type="hidden" name="primary_image_url" id="primary-image-input" value="<?= e($existingPrimary) ?>">
     <div id="hidden-gallery-inputs"></div>
+    <div id="staged-gallery-uploads" hidden></div>
 
     <div class="admin-edit-grid">
       
@@ -245,7 +249,7 @@ if (empty($initialImages) && !empty($existingPrimary)) {
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; flex-wrap: wrap; gap: 0.5rem;">
             <div>
               <h3 style="font-size: 1.05rem; font-weight: 800; margin: 0; color: var(--admin-text);">Cloudinary Product Images</h3>
-              <div style="font-size: 0.775rem; color: var(--admin-text-muted); margin-top: 0.2rem;">Upload to Cloudinary, then paste the URL below to attach to this product.</div>
+              <div style="font-size: 0.775rem; color: var(--admin-text-muted); margin-top: 0.2rem;">Use genuine images for this exact product. Add secure image URLs or upload multiple JPEG, PNG, or WebP files.</div>
             </div>
             <span style="font-size: 0.75rem; background: var(--status-sky-bg, rgba(14, 165, 233, 0.15)); color: var(--status-sky-text, #0EA5E9); padding: 0.25rem 0.6rem; border-radius: 999px; font-weight: 700;">
               Cloudinary Media
@@ -253,16 +257,16 @@ if (empty($initialImages) && !empty($existingPrimary)) {
           </div>
 
           <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
-            <input type="url" id="cloudinary-url-input" placeholder="https://res.cloudinary.com/... or image URL" class="form-control" style="flex: 1; min-width: 240px;">
+            <input type="url" id="cloudinary-url-input" placeholder="https://... image URL" class="form-control" style="flex: 1; min-width: 240px;">
             <button type="button" id="cloudinary-add-btn" class="btn" style="background: #0EA5E9; color: #FFFFFF; font-weight: 700; padding: 0.65rem 1.35rem; border-radius: 8px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap;">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
               <span>+ Add Image</span>
             </button>
           </div>
           <div class="form-group" style="margin-top:0.85rem;">
-            <label for="primary-image-upload">Or upload a new primary image</label>
-            <input type="file" id="primary-image-upload" name="primary_image_upload" accept="image/jpeg,image/png,image/webp" class="form-control">
-            <div class="form-help">JPEG, PNG, or WebP; up to 8 MB. The image processor creates versioned 400, 800, and 1200 px WebP derivatives.</div>
+            <label for="gallery-upload">Upload multiple gallery images</label>
+            <input type="file" id="gallery-upload" name="gallery_upload[]" accept="image/jpeg,image/png,image/webp" multiple class="form-control">
+            <div class="form-help">Up to 12 images total; each JPEG, PNG, or WebP must be under 8 MB and 24 megapixels. Uploads are converted to WebP.</div>
           </div>
 
           <div id="cloudinary-gallery" class="cloudinary-gallery-grid">
@@ -393,19 +397,22 @@ if (empty($initialImages) && !empty($existingPrimary)) {
 
 <script>
 (function() {
-  var images = <?= json_encode($initialImages, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?> || [];
+  var images = <?= json_encode($initialImages, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> || [];
   var galleryContainer = document.getElementById('cloudinary-gallery');
   var primaryInput = document.getElementById('primary-image-input');
   var hiddenInputsContainer = document.getElementById('hidden-gallery-inputs');
+  var stagedUploadsContainer = document.getElementById('staged-gallery-uploads');
   var urlInput = document.getElementById('cloudinary-url-input');
   var addBtn = document.getElementById('cloudinary-add-btn');
+  var chosenFiles = [];
 
   function renderGallery() {
     galleryContainer.innerHTML = '';
     hiddenInputsContainer.innerHTML = '';
+    stagedUploadsContainer.innerHTML = '';
 
     if (images.length === 0) {
-      galleryContainer.innerHTML = '<div style="grid-column: 1 / -1; padding: 1.5rem; text-align: center; color: var(--admin-text-muted); font-size: 0.85rem; border: 1px dashed var(--admin-card-border); border-radius: 8px;">No images attached. Paste a Cloudinary URL above and click "+ Add Image".</div>';
+      galleryContainer.innerHTML = '<div style="grid-column: 1 / -1; padding: 1.5rem; text-align: center; color: var(--admin-text-muted); font-size: 0.85rem; border: 1px dashed var(--admin-card-border); border-radius: 8px;">No images attached. Add a secure image URL or upload images above.</div>';
       primaryInput.value = '';
       return;
     }
@@ -422,49 +429,68 @@ if (empty($initialImages) && !empty($existingPrimary)) {
         primaryInput.value = item.url;
       }
 
-      // Add hidden input for form submission
-      var hidden = document.createElement('input');
-      hidden.type = 'hidden';
-      hidden.name = 'gallery_images[]';
-      hidden.value = item.url;
-      hiddenInputsContainer.appendChild(hidden);
+      [['gallery_id[]', item.id || ''], ['gallery_key[]', item.file_key || (item.id || ('new'+idx))], ['gallery_url[]', item.url], ['gallery_alt[]', item.alt_text || ''], ['gallery_order[]', idx]].forEach(function(pair) {
+        var hidden = document.createElement('input'); hidden.type = 'hidden'; hidden.name = pair[0]; hidden.value = pair[1]; hiddenInputsContainer.appendChild(hidden);
+      });
+      if (item.is_primary && item.id) {
+        var primary = document.createElement('input'); primary.type = 'hidden'; primary.name = 'gallery_primary_id'; primary.value = item.id; hiddenInputsContainer.appendChild(primary);
+      } else if (item.is_primary) {
+        primaryInput.value = item.url;
+        var primaryKey = document.createElement('input'); primaryKey.type = 'hidden'; primaryKey.name = 'gallery_primary_key'; primaryKey.value = item.file_key || ('new'+idx); hiddenInputsContainer.appendChild(primaryKey);
+      }
+      if (item.file_key && item.file_key.indexOf('upload') === 0 && chosenFiles[parseInt(item.file_key.substring(6), 10)]) {
+        var fileIndex = parseInt(item.file_key.substring(6), 10);
+        var stagedInput = document.createElement('input'); stagedInput.type='file'; stagedInput.name='gallery_upload[]'; stagedInput.style.display='none';
+        var transfer = new DataTransfer(); transfer.items.add(chosenFiles[fileIndex]); stagedInput.files=transfer.files; stagedUploadsContainer.appendChild(stagedInput);
+      }
+      if (item.replacement) {
+        var replacementInput=document.createElement('input'); replacementInput.type='file'; replacementInput.name='gallery_replace['+item.replaceFileKey+']'; replacementInput.style.display='none';
+        var replacementTransfer=new DataTransfer(); replacementTransfer.items.add(item.replacement); replacementInput.files=replacementTransfer.files; stagedUploadsContainer.appendChild(replacementInput);
+      }
 
       // Card element
       var card = document.createElement('div');
       card.className = 'cloudinary-thumb-card' + (isPrimary ? ' is-primary' : '');
 
-      var badgeHtml = isPrimary ? '<div class="thumb-primary-badge">Primary</div>' : '';
-
-      card.innerHTML = badgeHtml +
-        '<img src="' + item.url + '" class="cloudinary-thumb-img" alt="Thumbnail" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\'/assets/images/placeholder.svg\';">' +
-        '<div class="thumb-actions">' +
-          (isPrimary
-            ? '<button type="button" class="btn-thumb-action" style="background:#0EA5E9; color:#fff; border-color:#0EA5E9;" disabled>Active</button>'
-            : '<button type="button" class="btn-thumb-action btn-set-primary" data-idx="' + idx + '" title="Set as primary product photo">Set Primary</button>'
-          ) +
-          '<button type="button" class="btn-thumb-action btn-thumb-delete" data-idx="' + idx + '" title="Remove image">&times;</button>' +
-        '</div>';
+      var thumb = document.createElement('img'); thumb.src = item.url; thumb.alt = item.alt_text || 'Product image'; thumb.className = 'cloudinary-thumb-img'; thumb.referrerPolicy = 'no-referrer'; thumb.onerror = function(){this.onerror=null;this.src='/assets/images/placeholder.svg';}; card.appendChild(thumb);
+      var controls = document.createElement('div'); controls.className = 'thumb-actions';
+      var primaryButton = document.createElement('button'); primaryButton.type='button'; primaryButton.className='btn-thumb-action btn-set-primary'; primaryButton.dataset.idx=idx; primaryButton.textContent=isPrimary?'Primary':'Set Primary'; controls.appendChild(primaryButton);
+      var up = document.createElement('button'); up.type='button'; up.className='btn-thumb-action btn-move-up'; up.dataset.idx=idx; up.textContent='↑'; up.setAttribute('aria-label','Move image earlier'); controls.appendChild(up);
+      var down = document.createElement('button'); down.type='button'; down.className='btn-thumb-action btn-move-down'; down.dataset.idx=idx; down.textContent='↓'; down.setAttribute('aria-label','Move image later'); controls.appendChild(down);
+      var replaceLabel=document.createElement('label'); replaceLabel.className='btn-thumb-action'; replaceLabel.textContent='Replace'; var replace=document.createElement('input'); replace.type='file'; replace.name='gallery_replace['+(item.file_key || item.id || ('new'+idx))+']'; replace.accept='image/jpeg,image/png,image/webp'; replaceLabel.appendChild(replace); controls.appendChild(replaceLabel);
+      var remove = document.createElement('button'); remove.type='button'; remove.className='btn-thumb-action btn-thumb-delete'; remove.dataset.idx=idx; remove.textContent='Remove'; controls.appendChild(remove); card.appendChild(controls);
 
       galleryContainer.appendChild(card);
     });
 
     // Attach click events
-    galleryContainer.querySelectorAll('.btn-set-primary').forEach(function(btn) {
+    galleryContainer.querySelectorAll('.thumb-actions button[data-idx]').forEach(function(btn) {
       btn.addEventListener('click', function(e) {
         e.preventDefault();
         var index = parseInt(this.getAttribute('data-idx'), 10);
-        images.forEach(function(item, i) {
-          item.is_primary = (i === index);
-        });
+        if (this.classList.contains('btn-set-primary')) { images.forEach(function(item, i) { item.is_primary = (i === index); }); }
+        else if (this.classList.contains('btn-move-up') && index > 0) { var prev=images[index-1]; images[index-1]=images[index]; images[index]=prev; }
+        else if (this.classList.contains('btn-move-down') && index < images.length-1) { var next=images[index+1]; images[index+1]=images[index]; images[index]=next; }
+        else if (this.classList.contains('btn-thumb-delete')) { images.splice(index,1); if(images.length && !images.some(function(x){return x.is_primary;})) images[0].is_primary=true; }
         renderGallery();
       });
     });
+    bindReplaceInputs();
+  }
 
-    galleryContainer.querySelectorAll('.btn-thumb-delete').forEach(function(btn) {
-      btn.addEventListener('click', function(e) {
-        e.preventDefault();
-        var index = parseInt(this.getAttribute('data-idx'), 10);
-        images.splice(index, 1);
+  function bindReplaceInputs() {
+    galleryContainer.querySelectorAll('input[type="file"][name^="gallery_replace"]').forEach(function(input) {
+      input.addEventListener('change', function() {
+        if (!this.files || !this.files[0]) return;
+        var file = this.files[0];
+        if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 8*1024*1024) { alert('Use a JPEG, PNG, or WebP image under 8 MB.'); this.value=''; return; }
+        var label = this.closest('label');
+        var card = label.closest('.cloudinary-thumb-card');
+        var idx = Array.prototype.indexOf.call(galleryContainer.children, card);
+        images[idx].url = URL.createObjectURL(file);
+        images[idx].replaceFileKey = images[idx].file_key || String(images[idx].id || idx);
+        images[idx].replacement = file;
+        images[idx].file_key = images[idx].replaceFileKey;
         renderGallery();
       });
     });
@@ -476,8 +502,8 @@ if (empty($initialImages) && !empty($existingPrimary)) {
       urlInput.focus();
       return;
     }
-    if (!/^https?:\/\//i.test(url)) {
-      alert('Please enter a valid HTTP/HTTPS image URL (e.g. https://res.cloudinary.com/...)');
+    if (!/^https:\/\//i.test(url)) {
+      alert('Please enter a secure HTTPS image URL.');
       urlInput.focus();
       return;
     }
@@ -491,6 +517,7 @@ if (empty($initialImages) && !empty($existingPrimary)) {
     }
 
     images.push({
+      file_key: 'url' + Date.now() + Math.random().toString(16).slice(2),
       url: url,
       is_primary: (images.length === 0),
     });
@@ -500,6 +527,15 @@ if (empty($initialImages) && !empty($existingPrimary)) {
   }
 
   addBtn.addEventListener('click', addImageUrl);
+  document.getElementById('gallery-upload').addEventListener('change', function() {
+    Array.prototype.forEach.call(this.files || [], function(file) {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 8*1024*1024) { alert('Each image must be JPEG, PNG, or WebP and at most 8 MB.'); return; }
+      var fileKey='upload'+chosenFiles.length; chosenFiles.push(file);
+      images.push({id:null,file_key:fileKey,url:URL.createObjectURL(file),alt_text:'Product image',is_primary:images.length===0,sort_order:images.length});
+    });
+    this.value = '';
+    renderGallery();
+  });
   urlInput.addEventListener('keydown', function(e) {
     if (e.key === 'Enter') {
       e.preventDefault();

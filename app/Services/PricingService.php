@@ -42,41 +42,42 @@ class PricingService
         $config = self::getConfig();
         $marginMode = strtolower((string)($config['margin_mode'] ?? 'tiered'));
 
-        if ($marginMode === 'none') {
-            return self::stage2($price);
-        }
+        if ($marginMode === 'none') { return self::stage2($price, (int)($config['tier2_ending'] ?? 99)); }
 
         // Stage 1: Margin step
         $threshold = (int)($config['threshold'] ?? 2000);
         if ($price < $threshold) {
             $add = (int)($config['tier1_add'] ?? 100);
             $mode = $config['tier1_mode'] ?? 'nearest';
+            $ending = (int)($config['tier1_ending'] ?? 99);
             $x = $price + $add;
             $stage1 = self::applyRounding($x, $mode);
         } else {
             $add = (int)($config['tier2_add'] ?? 300);
             $mode = $config['tier2_mode'] ?? 'up';
+            $ending = (int)($config['tier2_ending'] ?? 99);
             $x = $price + $add;
             $stage1 = self::applyRounding($x, $mode);
         }
 
         // Stage 2: Final step (always on, idempotent)
-        return self::stage2($stage1);
+        return self::stage2($stage1, $ending);
     }
 
     /**
-     * Stage 2: Round UP to the next number ending in 99.
-     * Formula: floor(price / 100) * 100 + 99.
+     * Stage 2: Round UP to the next hundred-based value with the configured ending.
      * Idempotent: a price already ending in 99 returns itself.
      */
-    public static function stage2(int|float $rawPrice): int
+    public static function stage2(int|float $rawPrice, int $ending = 99): int
     {
         $price = (int)round($rawPrice);
         if ($price <= 0) {
             return 0;
         }
 
-        return (int)(floor($price / 100) * 100 + 99);
+        $ending = max(0, min(99, $ending));
+        $candidate = (int)(floor($price / 100) * 100 + $ending);
+        return $candidate < $price ? $candidate + 100 : $candidate;
     }
 
     /**
@@ -152,13 +153,13 @@ class PricingService
      * Respects existing manual price overrides.
      * Returns count of updated products.
      */
-    public static function repriceAllProducts(): int
+    public static function repriceAllProducts(bool $manageTransaction = true): int
     {
         $db = Database::getInstance();
         $products = $db->fetchAll("SELECT id, supplier_price, price_override FROM products");
         $count = 0;
 
-        $db->beginTransaction();
+        if ($manageTransaction) { $db->beginTransaction(); }
         try {
             $stmt = $db->getPdo()->prepare("UPDATE products SET sell_price = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
 
@@ -173,14 +174,13 @@ class PricingService
                 $count++;
             }
 
-            $db->getPdo()->commit();
+            if ($manageTransaction) { $db->commit(); }
         } catch (\Throwable $e) {
-            $db->getPdo()->rollBack();
+            if ($manageTransaction && $db->inTransaction()) { $db->rollBack(); }
             throw $e;
         }
 
-        // Flush full page cache
-        Cache::flush();
+        if ($manageTransaction) { Cache::flush(); }
 
         return $count;
     }

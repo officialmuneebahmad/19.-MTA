@@ -25,7 +25,7 @@
 
     <h2 style="font-size: 1.4rem; margin: 1.75rem 0 0.5rem;">3. Order Booking & Security Deposit</h2>
     <p style="margin-bottom: 1.25rem;">
-      To prevent fraudulent submissions and reserve parcels for dispatch, a mandatory <strong>Rs. 100/- Advance Security Payment</strong> is required via JazzCash, EasyPaisa, or direct Bank Transfer before courier dispatch. The remaining amount is payable according to your selected delivery and payment arrangement (Cash on Delivery upon parcel arrival).
+      <?php if ((string)mta_setting('advance_payment_required', '1') === '1'): ?>To reserve parcels for dispatch, a minimum advance of <strong><?= mta_money_precise(mta_setting('advance_minimum_amount', 100)) ?></strong> is required via JazzCash, EasyPaisa, or direct bank transfer before dispatch.<?php else: ?>No advance payment is required by store policy.<?php endif; ?> The remaining amount is payable according to your selected delivery arrangement (Cash on Delivery upon parcel arrival).
     </p>
 
     <h2 style="font-size: 1.4rem; margin: 1.75rem 0 0.5rem;">4. Warranty & Returns</h2>

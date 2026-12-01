@@ -7,7 +7,7 @@
  * @var string $format ('rectangle'|'banner')
  */
 $enabled = (bool)mta_setting('adsense_enabled', '0');
-$pubId = (string)mta_setting('adsense_publisher_id', '');
+$pubId = (string)mta_setting('adsense_client_id', mta_setting('adsense_publisher_id', ''));
 $format = $format ?? 'rectangle';
 $minHeight = $format === 'banner' ? '90px' : '280px';
 

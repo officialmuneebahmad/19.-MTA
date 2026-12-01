@@ -112,7 +112,7 @@ class PageController
         return $resp->html(View::render('storefront/pages/shipping', [
             'breadcrumbs' => $breadcrumbs,
             'meta_title' => SeoService::title('Shipping and Delivery Policy'),
-            'meta_description' => 'Delivery rates: Rs. 100 in Multan, Rs. 250 across Pakistan. Enjoy free shipping on orders above Rs. 5,000 and second orders with fast courier delivery.',
+            'meta_description' => 'Delivery rates: ' . mta_money_precise(mta_setting('delivery_multan_charge', 100)) . ' in Multan, ' . mta_money_precise(mta_setting('delivery_standard_charge', 250)) . ' across Pakistan. Free shipping is available at the configured order threshold and on qualifying second orders.',
             'canonical' => mta_url('/shipping-and-delivery'),
         ]));
     }

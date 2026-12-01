@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="referrer" content="strict-origin-when-cross-origin">
 
-  <title><?= e($meta_title ?? 'Multan Tech Accessories — Authentic Tech & Accessories in Pakistan') ?></title>
-  <meta name="description" content="<?= e($meta_description ?? 'Buy authentic computer and mobile accessories in Pakistan. Cash on Delivery across Multan, Lahore, Karachi & all cities. Free delivery over Rs. 5,000.') ?>">
+  <?php $storeName = (string)mta_setting('site_name', 'Multan Tech Accessories'); ?>
+  <title><?= e($meta_title ?? ($storeName . ' — Authentic Tech & Accessories in Pakistan')) ?></title>
+  <meta name="description" content="<?= e($meta_description ?? ('Buy authentic computer and mobile accessories in Pakistan. Cash on Delivery nationwide. ' . ((float)mta_setting('delivery_free_threshold', 5000) > 0 ? 'Free delivery above ' . mta_money_precise(mta_setting('delivery_free_threshold', 5000)) . '.' : 'Delivery charges shown at checkout.'))) ?>">
   <meta name="theme-color" content="#FAF9F5">
   <meta name="mta-build" content="<?= defined('MTA_BUILD_VERSION') ? MTA_BUILD_VERSION : '2026.10.31-v2.4.0' ?>">
   <link rel="canonical" href="<?= e($canonical_url ?? $canonical ?? mta_url($_SERVER['REQUEST_URI'] ?? '')) ?>">
@@ -36,7 +37,7 @@
         'gif' => 'image/gif',
         default => 'image/jpeg',
     };
-    $ogSiteName = !empty($og_site_name) ? (string)$og_site_name : 'Multan Tech Accessories';
+    $ogSiteName = $storeName;
     $ogLocale = 'en_PK';
     $ogTitle = !empty($og_title) ? (string)$og_title : ($meta_title ?? 'Multan Tech Accessories');
     $ogDescription = !empty($og_description) ? (string)$og_description : ($meta_description ?? 'Shop computer accessories, mobile accessories, laptop accessories, networking products and gadgets at Multan Tech Accessories.');
@@ -112,7 +113,8 @@
     })();
   </script>
 
-  <!-- Google Consent Mode v2 & Google Tag Manager - GTM-NSR7DDL8 -->
+  <?php $analyticsId = trim((string)mta_setting('google_analytics_id', 'GTM-NSR7DDL8')); $isGa4Id = str_starts_with(strtoupper($analyticsId), 'G-'); ?>
+  <!-- Google Consent Mode v2 -->
   <script>
     window.dataLayer = window.dataLayer || [];
     function gtag(){dataLayer.push(arguments);}
@@ -138,13 +140,18 @@
         'wait_for_update': 500
       });
       gtag('js', new Date());
+      <?php if ($isGa4Id): ?>gtag('config', <?= json_encode($analyticsId) ?>);<?php endif; ?>
     })();
   </script>
-  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-NSR7DDL8"></script>
+  <?php if ($analyticsId !== ''): ?>
+    <script async src="https://www.googletagmanager.com/<?= $isGa4Id ? 'gtag/js' : 'gtm.js' ?>?id=<?= e(rawurlencode($analyticsId)) ?>"></script>
+  <?php endif; ?>
 
   <!-- Google AdSense -->
-  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6011306066788565"
-       crossorigin="anonymous"></script>
+  <?php $adsensePublisherId = trim((string)mta_setting('adsense_client_id', mta_setting('adsense_publisher_id', ''))); ?>
+  <?php if ($adsensePublisherId !== ''): ?>
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=<?= e(rawurlencode($adsensePublisherId)) ?>" crossorigin="anonymous"></script>
+  <?php endif; ?>
 
   <!-- Google Fonts: Space Grotesk & Sora Bold (Geometric Tech Sans-Serif) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -181,12 +188,12 @@
     {
       "@context": "https://schema.org",
       "@type": "ComputerStore",
-      "name": "Multan Tech Accessories",
+      "name": <?= json_encode($storeName, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>,
       "url": "<?= e(mta_url()) ?>",
-      "telephone": "+923070655275",
+      "telephone": <?= json_encode(mta_store_phone_digits(), JSON_UNESCAPED_SLASHES) ?>,
       "address": {
         "@type": "PostalAddress",
-        "streetAddress": "Al-Quresh Phase 3, Sher Shah Road",
+        "streetAddress": <?= json_encode((string)mta_setting('store_address', 'Al-Quresh Phase 3, Sher Shah Road, Multan, Punjab, Pakistan'), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>,
         "addressLocality": "Multan",
         "addressRegion": "Punjab",
         "addressCountry": "PK"
@@ -204,8 +211,9 @@
   <!-- Top Announcement Strip (Exact default text, Marquee) -->
   <div class="announcement-bar" role="region" aria-label="Store Announcement">
     <div class="announcement-track">
-      <span>&#9888;&#65039; <strong>RS. 100/- IN ADVANCE FOR BOOKING ORDER (FOR SECURITY PURPOSES ONLY)</strong>&nbsp;&nbsp;&bull;&nbsp;&nbsp;<?= e(mta_setting('announcement_text', mta_setting('announcement_strip', 'FREE DELIVERY ABOVE 5000 - FREE DELIVERY ON SECOND ORDER - MINIMUM DELIVERY ACROSS MULTAN RS. 100 - RS. 250 NATIONWIDE'))) ?>&nbsp;&nbsp;&nbsp;&bull;&nbsp;&nbsp;&nbsp;</span>
-      <span>&#9888;&#65039; <strong>RS. 100/- IN ADVANCE FOR BOOKING ORDER (FOR SECURITY PURPOSES ONLY)</strong>&nbsp;&nbsp;&bull;&nbsp;&nbsp;<?= e(mta_setting('announcement_text', mta_setting('announcement_strip', 'FREE DELIVERY ABOVE 5000 - FREE DELIVERY ON SECOND ORDER - MINIMUM DELIVERY ACROSS MULTAN RS. 100 - RS. 250 NATIONWIDE'))) ?>&nbsp;&nbsp;&nbsp;&bull;&nbsp;&nbsp;&nbsp;</span>
+      <?php $advanceRequired = (string)mta_setting('advance_payment_required', '1') === '1'; $advanceMinimum = (float)mta_setting('advance_minimum_amount', 100); $marquee = (string)mta_setting('announcement_marquee', mta_setting('announcement_text', mta_setting('announcement_strip', 'FREE DELIVERY ABOVE 5000 - FREE DELIVERY ON SECOND ORDER - MINIMUM DELIVERY ACROSS MULTAN RS. 100 - RS. 250 NATIONWIDE'))); ?>
+      <span><?php if ($advanceRequired): ?><strong><?= $advanceMinimum > 0 ? e(mta_money_precise($advanceMinimum)) . ' ADVANCE REQUIRED BEFORE DISPATCH' : 'ADVANCE REQUIRED BEFORE DISPATCH' ?></strong><?php else: ?><strong>PURE CASH ON DELIVERY AVAILABLE</strong><?php endif; ?>&nbsp;&nbsp;&bull;&nbsp;&nbsp;<?= e($marquee) ?>&nbsp;&nbsp;&nbsp;&bull;&nbsp;&nbsp;&nbsp;</span>
+      <span><?= e($storeName) ?>&nbsp;&nbsp;&bull;&nbsp;&nbsp;<?= e($marquee) ?></span>
     </div>
   </div>
 
@@ -219,14 +227,14 @@
       </button>
 
       <!-- Brand Logo (Day & Night Adaptive) -->
-      <a href="/" class="header-logo" aria-label="Multan Tech Accessories Homepage">
+      <a href="/" class="header-logo" aria-label="<?= e($storeName) ?> Homepage">
         <picture class="mta-logo mta-logo-day">
           <source srcset="/assets/images/logo-day.webp" type="image/webp">
-          <img src="/assets/images/logo-day.png" alt="Multan Tech Accessories" class="mta-logo" width="165" height="42">
+          <img src="/assets/images/logo-day.png" alt="<?= e($storeName) ?>" class="mta-logo" width="165" height="42">
         </picture>
         <picture class="mta-logo mta-logo-night">
           <source srcset="/assets/images/logo-night.webp" type="image/webp">
-          <img src="/assets/images/logo-night.png" alt="Multan Tech Accessories" class="mta-logo" width="165" height="42">
+          <img src="/assets/images/logo-night.png" alt="<?= e($storeName) ?>" class="mta-logo" width="165" height="42">
         </picture>
       </a>
 
@@ -361,7 +369,7 @@
     </button>
 
     <!-- WhatsApp Quick Contact (Official Handset + Bubble Icon) -->
-    <a href="<?= e(mta_whatsapp_url('923070655275', 'Hi Multan Tech Accessories, I have an inquiry.')) ?>" target="_blank" rel="noopener noreferrer" class="btn-float-wa" aria-label="Chat on WhatsApp" title="WhatsApp 0307-0655275">
+    <a href="<?= e(mta_whatsapp_url('923070655275', 'Hi ' . $storeName . ', I have an inquiry.')) ?>" target="_blank" rel="noopener noreferrer" class="btn-float-wa" aria-label="Chat on WhatsApp" title="WhatsApp <?= e(mta_setting('store_phone', mta_setting('phone_display', '0307-0655275'))) ?>">
       <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
         <path fill-rule="evenodd" clip-rule="evenodd" d="M18.403 5.638A8.955 8.955 0 0 0 12.053 3c-4.968 0-9.01 4.042-9.01 9.013 0 1.587.413 3.134 1.198 4.492L3 21l4.634-1.216a8.972 8.972 0 0 0 4.417 1.156h.004c4.968 0 9.007-4.042 9.007-9.014 0-2.408-.937-4.672-2.659-6.288zm-6.35 13.785h-.004a7.466 7.466 0 0 1-3.805-1.042l-.273-.162-2.827.741.755-2.756-.177-.282a7.448 7.448 0 0 1-1.144-3.909c0-4.135 3.364-7.499 7.502-7.499 2.004 0 3.887.782 5.301 2.2 1.415 1.417 2.193 3.303 2.193 5.308 0 4.136-3.365 7.499-7.498 7.499zm4.113-5.618c-.225-.113-1.334-.659-1.541-.734-.206-.075-.356-.113-.506.113-.15.225-.581.734-.712.884-.131.15-.262.169-.487.056-.225-.113-.951-.351-1.811-1.118-.67-.598-1.122-1.337-1.253-1.562-.131-.225-.014-.347.098-.459.102-.101.225-.263.338-.395.112-.131.15-.225.225-.375.075-.15.037-.281-.019-.394-.056-.113-.506-1.219-.694-1.67-.182-.439-.368-.379-.506-.386l-.431-.007c-.15 0-.394.056-.6.281-.206.225-.788.77-.788 1.876 0 1.107.806 2.176.919 2.326.112.15 1.586 2.423 3.843 3.398.537.232.956.371 1.283.475.54.172 1.031.148 1.419.09.432-.065 1.334-.545 1.522-1.07.188-.526.188-.977.131-1.07-.056-.094-.206-.15-.431-.263z" fill="#FFFFFF"/>
       </svg>
@@ -619,7 +627,7 @@
             <?= e(mta_setting('store_address', 'Al-Quresh Phase 3, Sher Shah Road, Multan, Punjab, Pakistan')) ?>
           </p>
           <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.6; margin-bottom: 0.5rem;">
-            <strong>Phone / WhatsApp:</strong> <a href="tel:+923070655275" style="color:var(--text);font-weight:600;">0307-0655275</a>
+            <strong>Phone / WhatsApp:</strong> <a href="tel:<?= e(mta_store_phone_digits()) ?>" style="color:var(--text);font-weight:600;"><?= e(mta_setting('store_phone', mta_setting('phone_display', '0307-0655275'))) ?></a>
           </p>
           <div style="margin-top: 1rem; display: inline-flex; align-items: center; gap: 0.5rem; background: var(--surface-2); padding: 0.4rem 0.8rem; border-radius: var(--radius-sm); font-size: 0.8rem; font-weight: 600; border: 1px solid var(--border);">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--whatsapp)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>
@@ -637,7 +645,7 @@
       <!-- Bottom Credits Strip -->
       <div class="footer-bottom">
         <div style="text-align: center; width: 100%;">
-          &copy; <?= date('Y') ?> Multan Tech Accessories. All rights reserved.
+          &copy; <?= date('Y') ?> <?= e(mta_setting('site_name', 'Multan Tech Accessories')) ?>. All rights reserved.
           <span class="footer-credit">&bull; <?= e(mta_setting('founder_credit', 'Founded & Developed by Muneeb Ahmad')) ?></span>
           <?php if (mta_setting('show_admin_link_in_footer', '1') === '1'): ?>
             &bull; <a href="<?= e(mta_setting('admin_portal_url', '/mta-control-9872')) ?>" target="_blank" rel="noopener noreferrer nofollow" aria-label="Admin login (opens in a new tab)" style="color:var(--text-muted); text-decoration:underline;">Admin</a>

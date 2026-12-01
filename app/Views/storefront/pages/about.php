@@ -39,9 +39,9 @@
 
     <h2 style="font-size: 1.5rem; margin: 2rem 0 1rem;">Customer First Guarantees</h2>
     <ul style="margin-left: 1.5rem; margin-bottom: 1.5rem; display: flex; flex-direction: column; gap: 0.5rem;">
-      <li><strong>Order Confirmation &amp; Payment:</strong> Cash on Delivery (COD) is available across Pakistan. To confirm and reserve an order against fake bookings, an <strong>Rs. 100/- Advance Security Payment</strong> is required (via JazzCash, EasyPaisa, or direct bank transfer), with the remaining order amount payable per the selected delivery/payment arrangement upon parcel arrival.</li>
-      <li><strong>Delivery Benefits:</strong> Free delivery on all orders above Rs. 5,000, and 100% free delivery on your second order.</li>
-      <li><strong>Multan Local Rates:</strong> Customers in Multan receive our lowest local delivery charge (Rs. 100) or can opt for direct store pickup.</li>
+      <li><strong>Order Confirmation &amp; Payment:</strong> Cash on Delivery (COD) is available across Pakistan. <?php if ((string)mta_setting('advance_payment_required', '1') === '1'): ?>A minimum advance payment of <strong><?= mta_money_precise(mta_setting('advance_minimum_amount', 100)) ?></strong> is required before dispatch.<?php else: ?>No advance payment is required by store policy.<?php endif; ?> The remaining order amount is payable upon parcel arrival.</li>
+      <li><strong>Delivery Benefits:</strong> <?php $freeThreshold=(float)mta_setting('delivery_free_threshold',5000); ?><?= $freeThreshold > 0 ? 'Free delivery on orders of ' . mta_money_precise($freeThreshold) . ' or more, and 100% free delivery on your second order.' : 'Free delivery on your second order.' ?></li>
+      <li><strong>Multan Local Rates:</strong> Customers in Multan receive local delivery for <?= mta_money_precise(mta_setting('delivery_multan_charge', 100)) ?> or can opt for direct store pickup.</li>
       <li><strong>3-Day Checking Warranty:</strong> Defective items are replaced promptly without hassle under our 72-hour inspection window.</li>
     </ul>
   </div>

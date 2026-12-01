@@ -210,6 +210,15 @@ class OrderController
         $trackingNumber = trim((string)$request->post('tracking_number', $order['tracking_number'] ?? ''));
         $trackingLink = trim((string)$request->post('tracking_link', $order['tracking_link'] ?? ''));
 
+        $advanceRequired = (string)mta_setting('advance_payment_required', '1') === '1';
+        $advanceMinimum = max(0.0, (float)mta_setting('advance_minimum_amount', 100));
+        if ($status === 'dispatched' && $advanceRequired
+            && (empty($order['advance_verified_at']) || (float)($order['advance_amount'] ?? 0) <= 0
+                || (float)$order['advance_amount'] + 0.00001 < $advanceMinimum)) {
+            Session::flash('error', 'This order cannot be marked dispatched until the configured advance payment is verified.');
+            return $resp->redirect($adminPath . '/orders/' . $id);
+        }
+
         // Auto-generate tracking link if known Pakistani courier is selected
         if (!empty($trackingNumber) && empty($trackingLink)) {
             $trackingLink = match(strtolower($courierName)) {
@@ -262,6 +271,11 @@ class OrderController
 
         if ($advance <= 0) {
             Session::flash('error', 'Advance amount must be greater than Rs. 0.');
+            return $resp->redirect($adminPath . '/orders/' . $id);
+        }
+        $advanceMinimum = max(0.0, (float)mta_setting('advance_minimum_amount', 100));
+        if ((string)mta_setting('advance_payment_required', '1') === '1' && $advance + 0.00001 < $advanceMinimum) {
+            Session::flash('error', 'Advance amount is below the configured minimum of ' . mta_money_precise($advanceMinimum) . '.');
             return $resp->redirect($adminPath . '/orders/' . $id);
         }
 

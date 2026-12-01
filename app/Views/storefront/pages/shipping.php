@@ -13,11 +13,12 @@
     <div style="background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1.25rem 1.5rem; margin-bottom: 2rem;">
       <h2 style="font-size: 1.2rem; font-weight: 700; color: var(--accent-strong); margin-bottom: 0.5rem;">Delivery Summary & Rules</h2>
       <ul style="list-style: none; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.95rem;">
-        <li>&#10003; <strong>FREE DELIVERY</strong> on all orders above <strong>Rs. 5,000</strong>.</li>
+        <?php $deliveryThreshold = (float)mta_setting('delivery_free_threshold', 5000); ?>
+        <?php if ($deliveryThreshold > 0): ?><li>&#10003; <strong>FREE DELIVERY</strong> on orders of <strong><?= mta_money_precise($deliveryThreshold) ?></strong> or more.</li><?php else: ?><li>Free-delivery threshold promotions are currently disabled.</li><?php endif; ?>
         <li>&#10003; <strong>FREE DELIVERY ON YOUR 2ND ORDER</strong>: Returning customers who have placed at least one non-cancelled order receive complimentary delivery.</li>
-        <li>&#10003; <strong>Multan Local Delivery:</strong> Lowest local delivery fee of <strong>Rs. 100</strong> or free store pickup at Al-Quresh Phase 3, Sher Shah Road, Multan.</li>
-        <li>&#10003; <strong>Standard Courier Fee:</strong> <strong>Rs. 250</strong> across all other cities in Pakistan.</li>
-        <li>&#10003; <strong>Order Confirmation Payment:</strong> An <strong>Rs. 100/- Advance Security Payment</strong> is required to confirm and reserve your order against fake bookings, with the remaining amount payable per your selected delivery arrangement (typically via Cash on Delivery).</li>
+        <li>&#10003; <strong>Multan Local Delivery:</strong> Local delivery fee of <strong><?= mta_money_precise(mta_setting('delivery_multan_charge', 100)) ?></strong> or free store pickup at Al-Quresh Phase 3, Sher Shah Road, Multan.</li>
+        <li>&#10003; <strong>Standard Courier Fee:</strong> <strong><?= mta_money_precise(mta_setting('delivery_standard_charge', 250)) ?></strong> across all other cities in Pakistan.</li>
+        <li>&#10003; <strong>Order Confirmation Payment:</strong> <?php if ((string)mta_setting('advance_payment_required', '1') === '1'): ?>A minimum advance of <strong><?= mta_money_precise(mta_setting('advance_minimum_amount', 100)) ?></strong> is required before dispatch, with the remaining amount payable per your selected delivery arrangement (typically via Cash on Delivery).<?php else: ?>No advance payment is required by store policy; Cash on Delivery is accepted.<?php endif; ?></li>
       </ul>
     </div>
 

@@ -3,7 +3,8 @@
  * Multan Tech Accessories — Order Thank-You & Summary View (noindex)
  */
 $orderNumber = $order['order_number'] ?? '';
-$waMsg = "Hello Multan Tech Accessories! I have placed order *{$orderNumber}* on MultanTech.pk.\nName: {$order['customer_name']}\nTotal: " . mta_money($order['total']) . " (COD)\nDelivery City: {$order['city']}\nSending Rs. 100/- advance for order booking verification. Please confirm and dispatch.";
+$advancePaid = (float)($order['advance_amount'] ?? 0);
+$waMsg = "Hello Multan Tech Accessories! I have placed order *{$orderNumber}* on MultanTech.pk.\nName: {$order['customer_name']}\nTotal: " . mta_money($order['total']) . "\nAdvance recorded: " . mta_money_precise($advancePaid) . "\nCOD due: " . mta_money_precise($order['cod_due'] ?? max(0, (float)$order['total'] - $advancePaid)) . "\nDelivery City: {$order['city']}\nPlease confirm and dispatch.";
 $waConfirmUrl = mta_whatsapp_url('923070655275', $waMsg);
 ?>
 <div class="container" style="padding: 3rem 1.25rem; max-width: 720px; text-align: center;">

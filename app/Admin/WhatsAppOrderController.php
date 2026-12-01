@@ -15,6 +15,7 @@ use App\Core\Session;
 use App\Core\View;
 use App\Services\AuditLogger;
 use App\Services\PricingService;
+use App\Services\DeliveryCalculator;
 
 class WhatsAppOrderController
 {
@@ -51,6 +52,7 @@ class WhatsAppOrderController
             'totalClicks' => (int)($waHitsRow['clicks'] ?? 0),
             'totalInquiries' => (int)($waInqCount['count'] ?? 0),
             'totalWaOrders' => (int)($waOrdersCount['count'] ?? 0),
+            'deliveryPolicy' => DeliveryCalculator::policy(),
         ]);
 
         $resp = new Response();
@@ -92,18 +94,8 @@ class WhatsAppOrderController
         $unitPrice = PricingService::snapPrice((int)($product['sell_price'] ?: 999));
         $subtotal = $unitPrice * $qty;
 
-        // Delivery Fee Calculation per City Rules
-        $freeThreshold = (int)mta_setting('delivery_free_threshold', 5000);
-        $multanCharge = (int)mta_setting('delivery_multan_charge', 100);
-        $standardCharge = (int)mta_setting('delivery_standard_charge', 250);
-
-        if ($subtotal >= $freeThreshold) {
-            $deliveryFee = 0;
-        } elseif (strcasecmp($city, 'Multan') === 0) {
-            $deliveryFee = $multanCharge;
-        } else {
-            $deliveryFee = $standardCharge;
-        }
+        $delivery = (new DeliveryCalculator($db))->calculate($subtotal, $city, $phone);
+        $deliveryFee = (float)$delivery['charge'];
 
         $total = $subtotal + $deliveryFee;
         $codDue = max(0.0, $total - $advance);

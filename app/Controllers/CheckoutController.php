@@ -83,9 +83,10 @@ class CheckoutController
             'cartItems' => $cartItems,
             'subtotal' => $subtotal,
             'deliveryEstimate' => $deliveryEstimate,
+            'deliveryPolicy' => DeliveryCalculator::policy(),
             'breadcrumbs' => $breadcrumbs,
             'meta_title' => SeoService::title('Fast Checkout'),
-            'meta_description' => 'Fast Cash on Delivery checkout across Pakistan. Free delivery on orders above Rs. 5,000.',
+            'meta_description' => 'Fast Cash on Delivery checkout across Pakistan. Delivery charges and free-delivery eligibility use current store settings.',
             'noindex' => true,
         ]));
     }
