@@ -45,6 +45,7 @@ $adminPath = mta_admin_path();
     </div>
   </form>
 
+  <?php if (empty($archived)): ?>
   <!-- Bulk Actions Bar (Appears when >= 1 checkbox is selected) -->
   <div id="bulkActionsBar" class="bulk-actions-bar">
     <div class="bulk-actions-info">
@@ -61,11 +62,12 @@ $adminPath = mta_admin_path();
     </div>
   </div>
 
-  <!-- Hidden Form for Bulk Delete -->
+  <!-- Hidden Form for Bulk Archive -->
   <form id="bulkDeleteForm" action="<?= e($adminPath) ?>/orders/bulk-delete" method="POST" style="display: none;">
     <?= mta_csrf_field() ?>
     <div id="bulkDeleteInputs"></div>
   </form>
+  <?php endif; ?>
 
   <!-- Orders Table with Visible X-Axis Scroll on Mobile -->
   <div class="table-scroll-hint mobile-only">
@@ -95,7 +97,9 @@ $adminPath = mta_admin_path();
           <?php foreach ($orders as $o): ?>
             <tr id="row-order-<?= (int)$o['id'] ?>">
               <td style="text-align: center;">
-                <input type="checkbox" name="order_ids[]" value="<?= (int)$o['id'] ?>" class="order-select-cb" data-ordernum="<?= e($o['order_number']) ?>" style="width: 18px; height: 18px; cursor: pointer;">
+                <?php if (empty($archived)): ?>
+                  <input type="checkbox" value="<?= (int)$o['id'] ?>" class="order-select-cb" data-ordernum="<?= e($o['order_number']) ?>" style="width: 18px; height: 18px; cursor: pointer;">
+                <?php endif; ?>
               </td>
               <td style="font-weight: 700; font-family: monospace;">
                 <a href="<?= e($adminPath) ?>/orders/<?= (int)$o['id'] ?>" style="color: var(--mta-orange); text-decoration: underline;">
@@ -135,12 +139,14 @@ $adminPath = mta_admin_path();
                 <a href="<?= e($adminPath) ?>/orders/<?= (int)$o['id'] ?>/invoice" target="_blank" class="btn btn-secondary btn-sm" title="Print Official Invoice">
                   📄
                 </a>
-                <form action="<?= e($adminPath) ?>/orders/<?= (int)$o['id'] ?>/delete" method="POST" style="display: inline-block; margin-left: 0.25rem;" onsubmit="return mtaConfirmTwice('Archive Order #<?= e($o['order_number']) ?>?', '⚠️ FINAL CONFIRMATION: Archive Order #<?= e($o['order_number']) ?> while preserving customer, payment, item, and audit history?');">
+                <?php if (empty($archived)): ?>
+                <form action="<?= e($adminPath) ?>/orders/<?= (int)$o['id'] ?>/delete" method="POST" style="display: inline-block; margin-left: 0.25rem;" onsubmit="return mtaConfirmTwice('Archive Order #<?= e($o['order_number']) ?>?', 'The order leaves active orders while customer, payment, item, and audit history remains in Archived Orders.');">
                   <?= mta_csrf_field() ?>
                   <button type="submit" class="btn btn-danger btn-sm" style="padding: 0.35rem 0.6rem;" title="Archive Order">
                     🗑️
                   </button>
                 </form>
+                <?php endif; ?>
               </td>
             </tr>
           <?php endforeach; ?>
@@ -176,6 +182,7 @@ $adminPath = mta_admin_path();
 <!-- Bulk Selection Script -->
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+  if (!document.getElementById('bulkDeleteForm')) return;
   var selectAll = document.getElementById('selectAllOrders');
   var checkboxes = document.querySelectorAll('.order-select-cb');
   var bulkBar = document.getElementById('bulkActionsBar');
@@ -226,8 +233,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
       var step1 = window.mtaConfirmTwice 
         ? window.mtaConfirmTwice(
-            'Archive ' + count + ' selected order' + (count > 1 ? 's' : '') + '? ',
-            '⚠️ FINAL CONFIRMATION: Are you ABSOLUTELY sure? This hides ' + count + ' order' + (count > 1 ? 's' : '') + ' from active orders while preserving history.'
+            'Archive ' + count + ' selected order' + (count > 1 ? 's' : '') + '?',
+            'This hides them from active orders while preserving customer, payment, item, and audit history.'
           )
         : (confirm('Archive ' + count + ' orders?') && confirm('Order history and items will be preserved.'));
 

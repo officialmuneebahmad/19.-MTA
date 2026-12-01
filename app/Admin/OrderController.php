@@ -183,7 +183,7 @@ class OrderController
 
         $orderIds = $request->post('order_ids', []);
         if (empty($orderIds) || !is_array($orderIds)) {
-            Session::flash('error', 'No orders were selected for deletion.');
+            Session::flash('error', 'Select at least one active order to archive.');
             return $resp->redirect($adminPath . '/orders');
         }
 
@@ -203,12 +203,20 @@ class OrderController
 
         try {
             $db->beginTransaction();
+            $placeholders = implode(',', array_fill(0, count($validIds), '?'));
+            $foundIds = array_map('intval', array_column(
+                $db->fetchAll("SELECT id FROM orders WHERE id IN ({$placeholders}) AND is_archived = 0", $validIds),
+                'id'
+            ));
+            if (count($foundIds) !== count($validIds)) {
+                $db->rollBack();
+                Session::flash('error', 'One or more selected orders are missing or already archived. No orders were changed; reload and select active orders again.');
+                return $resp->redirect($adminPath . '/orders');
+            }
             $count = 0;
-            foreach ($validIds as $orderId) {
+            foreach ($foundIds as $orderId) {
                 $order = $db->fetch('SELECT order_number FROM orders WHERE id = ? AND is_archived = 0', [$orderId]);
-                if (!$order) {
-                    continue;
-                }
+                if (!$order) { throw new \RuntimeException('Selected order disappeared during archive.'); }
                 $changed = $db->execute('UPDATE orders SET is_archived = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND is_archived = 0', [$orderId]);
                 if ($changed !== 1) {
                     throw new \RuntimeException('Bulk order archive did not update exactly one row.');
@@ -222,7 +230,7 @@ class OrderController
                 return $resp->redirect($adminPath . '/orders');
             }
             $db->commit();
-            Session::flash('success', "Successfully archived {$count} order(s). Order and item history was retained.");
+            Session::flash('success', "Successfully archived {$count} of " . count($validIds) . " selected order(s). Order and item history was retained.");
         } catch (\Throwable $e) {
             if ($db->inTransaction()) {
                 $db->rollBack();

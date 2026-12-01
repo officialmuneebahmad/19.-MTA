@@ -4,6 +4,8 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/app/bootstrap.php';
 
 use App\Admin\OrderController;
+use App\Admin\SyncController;
+use App\Admin\OrderController as AdminOrderController;
 use App\Core\Database;
 use App\Core\Request;
 use App\Core\Router;
@@ -30,6 +32,7 @@ $db = Database::getInstance();
 $adminPath = mta_admin_path();
 $router = new Router();
 $router->post($adminPath . '/orders/{id}/delete', [OrderController::class, 'destroy'], [AuthMiddleware::class, CsrfMiddleware::class]);
+$router->post($adminPath . '/orders/bulk-delete', [OrderController::class, 'bulkDelete'], [AuthMiddleware::class, CsrfMiddleware::class]);
 
 Session::set('admin_user', ['id' => 9, 'role' => 'owner']);
 $csrf = Session::csrfToken();
@@ -50,6 +53,28 @@ try {
     orderDeleteCheck((float)$db->fetchColumn('SELECT total FROM orders WHERE id=?', [$validId]) === 220.0, 'Historical order total was changed.');
     orderDeleteCheck((int)$db->fetchColumn("SELECT COUNT(*) FROM audit_log WHERE entity_id=? AND action='order_note'", [(string)$validId]) === 1, 'Existing audit record was removed.');
     orderDeleteCheck($db->fetch('SELECT id FROM orders WHERE id=?', [$otherId]) !== null, 'Unrelated order was modified.');
+
+    $db->execute("INSERT INTO orders (order_number,customer_name,customer_phone,city,shipping_address,subtotal,delivery_charge,discount,total,status) VALUES ('OD-BULK-A','Bulk A','03000000003','Multan','Bulk',50,5,0,55,'pending'),('OD-BULK-B','Bulk B','03000000004','Lahore','Bulk',60,6,0,66,'pending')");
+    $bulkIds = array_map('intval', array_column($db->fetchAll("SELECT id FROM orders WHERE order_number IN ('OD-BULK-A','OD-BULK-B')"), 'id'));
+    $bulkResponse = $router->dispatch(orderDeleteRequest($adminPath . '/orders/bulk-delete', ['_csrf_token' => $csrf, 'order_ids' => array_map('strval', $bulkIds)]));
+    orderDeleteCheck($bulkResponse->getStatusCode() === 302, 'Bulk archive route did not redirect successfully.');
+    orderDeleteCheck((int)$db->fetchColumn('SELECT COUNT(*) FROM orders WHERE is_archived=1 AND id IN (' . implode(',', array_fill(0, count($bulkIds), '?')) . ')', $bulkIds) === 2, 'Selected orders were not both archived.');
+    orderDeleteCheck(str_contains((string)Session::getFlash('success'), '2 of 2'), 'Bulk archive did not report the selected count.');
+    $partialBulk = $router->dispatch(orderDeleteRequest($adminPath . '/orders/bulk-delete', ['_csrf_token' => $csrf, 'order_ids' => [(string)$bulkIds[0], '999999']]));
+    orderDeleteCheck($partialBulk->getStatusCode() === 302 && (int)$db->fetchColumn('SELECT is_archived FROM orders WHERE id=?', [$bulkIds[0]]) === 1, 'Invalid bulk selection changed an order unexpectedly.');
+
+    $syncController = new SyncController();
+    $testResponse = $syncController->test(new \App\Services\SupplierSyncService($db));
+    orderDeleteCheck(($testResponse->getHeaders()['Location'] ?? '') === $adminPath . '/sync', 'API connection test controller did not return to sync page.');
+    orderDeleteCheck(str_contains((string)Session::getFlash('error'), 'configure the token in protected server settings'), 'API test did not explain the local missing-token failure safely.');
+
+    $_SERVER['REQUEST_METHOD'] = 'GET'; $_SERVER['REQUEST_URI'] = $adminPath . '/orders'; $_GET = []; $_POST = []; $_FILES = [];
+    $indexRequest = new Request();
+    $activeList = (new AdminOrderController())->index($indexRequest)->getBody();
+    orderDeleteCheck(str_contains($activeList, 'bulkDeleteForm') && !str_contains($activeList, 'name="order_ids[]"'), 'Bulk archive listing does not provide its external form submission fields correctly.');
+    $_SERVER['REQUEST_URI'] = $adminPath . '/orders?archived=1'; $_GET = ['archived' => '1'];
+    $archivedList = (new AdminOrderController())->index(new Request())->getBody();
+    orderDeleteCheck(!str_contains($archivedList, 'id="bulkDeleteForm"') && !str_contains($archivedList, 'class="order-select-cb"') && !str_contains($archivedList, '/orders/3/delete'), 'Archived order rows still expose active archive controls.');
 
     $missing = $dispatch(999999, ['_csrf_token' => $csrf]);
     orderDeleteCheck($missing->getStatusCode() === 302 && str_contains((string)Session::getFlash('error'), 'not found'), 'Nonexistent order did not return a clear not-found message.');
@@ -84,7 +109,7 @@ try {
     $repeatedMessage = (string)Session::getFlash('info') . ' ' . (string)Session::getFlash('error');
     orderDeleteCheck($repeated->getStatusCode() === 302 && str_contains(strtolower($repeatedMessage), 'already archived'), 'Repeated deletion was not treated as already archived.');
 
-    echo "OrderDeletionTest: route dispatch, authorization, CSRF, data integrity, rollback, and repeated deletion checks passed.\n";
+    echo "OrderDeletionTest: single/bulk archive, authorization, CSRF, integrity, rollback, and repeated archive checks passed.\n";
 } finally {
     try { $db->execute('DROP TRIGGER IF EXISTS fail_order_archive'); } catch (Throwable) {}
 }

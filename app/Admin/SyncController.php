@@ -44,14 +44,15 @@ class SyncController
         ]));
     }
 
-    public function test(): Response
+    public function test(?SupplierSyncService $syncService = null): Response
     {
         $adminPath = mta_admin_path();
         $resp = new Response();
 
         try {
-            $syncService = new SupplierSyncService();
-            $diag = $syncService->testConnection();
+            $syncService ??= new SupplierSyncService();
+            $safeFailure = null;
+            $diag = $syncService->testConnection(null, $safeFailure);
 
             if ($diag['success']) {
                 Session::flash(
@@ -59,7 +60,7 @@ class SyncController
                     "Supplier API connection succeeded. Feed contains {$diag['products_count']} products."
                 );
             } else {
-                Session::flash('error', 'Supplier API connection failed. Check the server error log for a redacted diagnostic.');
+                Session::flash('error', $safeFailure['message'] ?? 'Supplier API connection failed. Check the server error log for a redacted diagnostic.');
             }
         } catch (\Throwable) {
             error_log('Supplier connection test controller failed; details suppressed.');

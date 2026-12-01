@@ -622,23 +622,51 @@ class SupplierSyncService
         return $cfgToken;
     }
 
-    public function testConnection(): array
+    public function testConnection(?callable $transport = null, ?array &$safeFailure = null): array
     {
+        $safeFailure = null;
         try {
             $apiUrl = (string)($this->config['api_url'] ?? 'https://api.computerzone.pk/products');
             $this->validateSupplierUrl($apiUrl, false);
             $token = $this->resolveToken();
             $authFormat = $this->config['auth_header_format'] ?? 'raw';
             $authHeader = ($authFormat === 'bearer') ? "Bearer {$token}" : $token;
-            $body = $this->fetchWithRetry($apiUrl, $authHeader, min(20, (int)($this->config['timeout'] ?? 120)), 1);
+            if ($transport !== null) {
+                $body = (string)$transport($apiUrl, $authHeader, min(20, (int)($this->config['timeout'] ?? 120)));
+            } else {
+                $body = $this->fetchWithRetry($apiUrl, $authHeader, min(20, (int)($this->config['timeout'] ?? 120)), 1);
+            }
             $parsed = json_decode($body, true);
             $success = is_array($parsed) && ($parsed['status'] ?? '') === 'success' && isset($parsed['Products']) && is_array($parsed['Products']);
             if (!$success) {
                 error_log('Supplier connection test failed response validation.');
+                $safeFailure = ['reason' => 'invalid_response', 'message' => 'Supplier responded, but the response did not match the expected product feed format.'];
             }
             return ['success' => $success, 'products_count' => $success ? count($parsed['Products']) : 0];
-        } catch (\Throwable) {
-            error_log('Supplier connection test failed; detailed diagnostics suppressed.');
+        } catch (\Throwable $e) {
+            $reason = match (true) {
+                str_contains($e->getMessage(), 'credentials are not configured') => 'missing_credentials',
+                str_contains($e->getMessage(), 'endpoint configuration is invalid') => 'invalid_endpoint',
+                !function_exists('curl_init') => 'curl_unavailable',
+                str_contains($e->getMessage(), 'cURL error 60') => 'tls_certificate',
+                str_contains($e->getMessage(), 'cURL error 6'), str_contains($e->getMessage(), 'cURL error 7'), str_contains($e->getMessage(), 'cURL error 28') => 'network_unavailable',
+                str_contains($e->getMessage(), 'HTTP 401'), str_contains($e->getMessage(), 'HTTP 403') => 'authentication_rejected',
+                str_contains($e->getMessage(), 'HTTP 3') => 'redirect_rejected',
+                str_contains($e->getMessage(), 'HTTP ') => 'supplier_http_error',
+                default => 'request_failed',
+            };
+            error_log('[Supplier connection test] ' . $reason . ' (' . get_class($e) . ').');
+            $safeFailure = ['reason' => $reason, 'message' => match ($reason) {
+                'missing_credentials' => 'Supplier API connection was not attempted: configure the token in protected server settings.',
+                'invalid_endpoint' => 'Supplier API endpoint is not the approved HTTPS supplier host. Check protected server settings.',
+                'curl_unavailable' => 'Supplier API connection is unavailable because PHP cURL is not enabled on this server.',
+                'tls_certificate' => 'Supplier API TLS certificate verification failed. Ask hosting support to update the trusted CA bundle.',
+                'network_unavailable' => 'Supplier API host could not be reached. Check server DNS and outbound HTTPS access.',
+                'authentication_rejected' => 'Supplier rejected the configured API credentials. Confirm token and authorization format with the supplier.',
+                'redirect_rejected' => 'Supplier API returned a redirect, which is blocked by the security policy. Confirm the approved endpoint.',
+                'supplier_http_error' => 'Supplier API returned an unsuccessful HTTP response. Check supplier status and endpoint configuration.',
+                default => 'Supplier API connection failed. Check the server error log for a redacted diagnostic.',
+            }];
             return ['success' => false, 'products_count' => 0];
         }
     }
