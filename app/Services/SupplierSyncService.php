@@ -649,10 +649,10 @@ class SupplierSyncService
                 str_contains($e->getMessage(), 'endpoint configuration is invalid') => 'invalid_endpoint',
                 !function_exists('curl_init') => 'curl_unavailable',
                 str_contains($e->getMessage(), 'cURL error 60') => 'tls_certificate',
-                str_contains($e->getMessage(), 'cURL error 6'), str_contains($e->getMessage(), 'cURL error 7'), str_contains($e->getMessage(), 'cURL error 28') => 'network_unavailable',
-                str_contains($e->getMessage(), 'HTTP 401'), str_contains($e->getMessage(), 'HTTP 403') => 'authentication_rejected',
-                str_contains($e->getMessage(), 'HTTP 3') => 'redirect_rejected',
-                str_contains($e->getMessage(), 'HTTP ') => 'supplier_http_error',
+                preg_match('/cURL error (6|7|28)\b/', $e->getMessage()) === 1 => 'network_unavailable',
+                preg_match('/HTTP (401|403)\b/', $e->getMessage()) === 1 => 'authentication_rejected',
+                preg_match('/HTTP 3[0-9]{2}\b/', $e->getMessage()) === 1 => 'redirect_rejected',
+                preg_match('/HTTP [0-9]{3}\b/', $e->getMessage()) === 1 => 'supplier_http_error',
                 default => 'request_failed',
             };
             error_log('[Supplier connection test] ' . $reason . ' (' . get_class($e) . ').');
@@ -665,6 +665,7 @@ class SupplierSyncService
                 'authentication_rejected' => 'Supplier rejected the configured API credentials. Confirm token and authorization format with the supplier.',
                 'redirect_rejected' => 'Supplier API returned a redirect, which is blocked by the security policy. Confirm the approved endpoint.',
                 'supplier_http_error' => 'Supplier API returned an unsuccessful HTTP response. Check supplier status and endpoint configuration.',
+                'invalid_response' => 'Supplier responded, but the response did not match the expected product feed format.',
                 default => 'Supplier API connection failed. Check the server error log for a redacted diagnostic.',
             }];
             return ['success' => false, 'products_count' => 0];

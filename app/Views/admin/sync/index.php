@@ -3,7 +3,25 @@
  * Multan Tech Accessories — Admin Sync View
  */
 $adminPath = mta_admin_path();
+$connectionTestMessages = [
+  'missing_credentials' => 'Connection was not attempted: configure the supplier token in protected server settings.',
+  'invalid_endpoint' => 'The configured endpoint is not the approved HTTPS supplier host. Check protected server settings.',
+  'curl_unavailable' => 'PHP cURL is not enabled on this server.',
+  'tls_certificate' => 'TLS certificate verification failed. Ask hosting support to update the trusted CA bundle.',
+  'network_unavailable' => 'The supplier host could not be reached. Check DNS and outbound HTTPS access from this server.',
+  'authentication_rejected' => 'The supplier rejected the configured credentials. Confirm the token and authorization format.',
+  'redirect_rejected' => 'The supplier endpoint returned a redirect, which is blocked by the security policy. Confirm the approved endpoint.',
+  'supplier_http_error' => 'The supplier returned an unsuccessful HTTP response. Check supplier status and configuration.',
+  'invalid_response' => 'The supplier responded, but its body did not match the expected product feed format.',
+  'request_failed' => 'Connection failed for an unexpected reason. Check the server log for the redacted diagnostic.',
+];
+$connectionTestMessage = $connectionTestMessages[$connectionTest ?? ''] ?? null;
 ?>
+<?php if ($connectionTestMessage !== null): ?>
+  <div class="admin-card" role="status" style="border-left: 4px solid #DC2626;">
+    <strong>Supplier API connection test:</strong> <?= e($connectionTestMessage) ?>
+  </div>
+<?php endif; ?>
 <!-- Status Card -->
 <div class="admin-card">
   <div class="admin-card-header" style="display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">

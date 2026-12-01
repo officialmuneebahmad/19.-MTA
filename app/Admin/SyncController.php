@@ -34,6 +34,7 @@ class SyncController
             'lastSync' => $lastSync,
             'runs' => $runs,
             'catalogCount' => $catalogCount,
+            'connectionTest' => (string)($_GET['connection_test'] ?? ''),
         ]);
 
         $resp = new Response();
@@ -59,15 +60,18 @@ class SyncController
                     'success',
                     "Supplier API connection succeeded. Feed contains {$diag['products_count']} products."
                 );
-            } else {
-                Session::flash('error', $safeFailure['message'] ?? 'Supplier API connection failed. Check the server error log for a redacted diagnostic.');
+                return $resp->redirect($adminPath . '/sync');
             }
+            $reason = (string)($safeFailure['reason'] ?? 'request_failed');
+            $knownReasons = ['missing_credentials','invalid_endpoint','curl_unavailable','tls_certificate','network_unavailable','authentication_rejected','redirect_rejected','supplier_http_error','invalid_response','request_failed'];
+            if (!in_array($reason, $knownReasons, true)) { $reason = 'request_failed'; }
+            Session::flash('error', $safeFailure['message'] ?? 'Supplier API connection failed. Check the server error log for a redacted diagnostic.');
+            return $resp->redirect($adminPath . '/sync?connection_test=' . rawurlencode($reason));
         } catch (\Throwable) {
             error_log('Supplier connection test controller failed; details suppressed.');
             Session::flash('error', 'Supplier API connection failed. Check the server error log for a redacted diagnostic.');
+            return $resp->redirect($adminPath . '/sync?connection_test=request_failed');
         }
-
-        return $resp->redirect($adminPath . '/sync');
     }
 
     public function purgeAndSync(): Response
