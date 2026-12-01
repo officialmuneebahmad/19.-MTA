@@ -14,6 +14,7 @@ use App\Core\Response;
 use App\Core\Security;
 use App\Core\Session;
 use App\Core\View;
+use App\Core\Cache;
 
 class GuideController
 {
@@ -98,6 +99,8 @@ class GuideController
             ]
         );
 
+        $this->invalidateGuidePages($slug);
+
         Session::flash('success', "Guide '{$title}' created successfully.");
         return $resp->redirect($adminPath . '/guides');
     }
@@ -165,6 +168,8 @@ class GuideController
             ]
         );
 
+        $this->invalidateGuidePages((string)$guide['slug']);
+
         Session::flash('success', "Guide '{$title}' updated successfully.");
         return $resp->redirect($adminPath . '/guides');
     }
@@ -175,8 +180,20 @@ class GuideController
         $resp = new Response();
         $db = Database::getInstance();
 
+        $guide = $db->fetch('SELECT slug FROM posts WHERE id = ? LIMIT 1', [$id]);
         $db->execute("DELETE FROM posts WHERE id = ?", [$id]);
+        $this->invalidateGuidePages((string)($guide['slug'] ?? ''));
         Session::flash('success', 'Guide deleted successfully.');
         return $resp->redirect($adminPath . '/guides');
+    }
+
+    private function invalidateGuidePages(string $slug): void
+    {
+        Cache::forgetPrefix('/guides');
+        Cache::forgetPrefix('/author');
+        Cache::forgetPrefix('/');
+        if ($slug !== '') {
+            Cache::forgetPath('/guides/' . $slug);
+        }
     }
 }

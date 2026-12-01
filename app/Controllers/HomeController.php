@@ -18,6 +18,17 @@ class HomeController
     {
         $db = Database::getInstance();
 
+        $now = date('Y-m-d H:i:s');
+        $banners = $db->fetchAll(
+            "SELECT id, title, subtitle, desktop_image, mobile_image, link_url, button_text, alt_text
+             FROM banners
+             WHERE is_active = 1
+               AND (start_date IS NULL OR start_date <= ?)
+               AND (end_date IS NULL OR end_date >= ?)
+             ORDER BY sort_order ASC, id ASC",
+            [$now, $now]
+        );
+
         // Active Non-Empty Parent Categories
         $categories = mta_nav_categories();
 
@@ -55,7 +66,7 @@ class HomeController
             "SELECT p.*, b.name AS brand_name 
              FROM products p
              LEFT JOIN brands b ON b.id = p.brand_id
-             WHERE p.is_active = 1 {$excludeSparePartsSql}
+             WHERE p.is_active = 1 AND p.is_published = 1 {$excludeSparePartsSql}
              ORDER BY 
                (CASE WHEN p.status = 1 THEN 1 WHEN p.status = 3 THEN 2 ELSE 3 END) ASC,
                (CASE 
@@ -81,7 +92,7 @@ class HomeController
             "SELECT p.*, b.name AS brand_name 
              FROM products p
              LEFT JOIN brands b ON b.id = p.brand_id
-             WHERE p.is_active = 1 {$excludeSparePartsSql}
+             WHERE p.is_active = 1 AND p.is_published = 1 {$excludeSparePartsSql}
              ORDER BY 
                (CASE WHEN p.status = 1 THEN 1 WHEN p.status = 3 THEN 2 ELSE 3 END) ASC,
                CAST(p.supplier_id AS INTEGER) DESC,
@@ -93,7 +104,7 @@ class HomeController
         $featuredBrands = $db->fetchAll(
             "SELECT b.id, b.slug, b.name, b.logo_path, b.logo_dark_path, b.logo_alt, b.is_featured, b.featured_sort, COUNT(p.id) AS product_count 
              FROM brands b
-             INNER JOIN products p ON p.brand_id = b.id AND p.is_active = 1
+             INNER JOIN products p ON p.brand_id = b.id AND p.is_active = 1 AND p.is_published = 1
              WHERE b.is_active = 1
              GROUP BY b.id, b.slug, b.name, b.logo_path, b.logo_dark_path, b.logo_alt, b.is_featured, b.featured_sort
              HAVING COUNT(p.id) > 0
@@ -163,6 +174,7 @@ class HomeController
             'twitter_card' => 'summary_large_image',
             'og_type' => 'website',
             'categories' => $categories,
+            'banners' => $banners,
             'bestSellers' => $bestSellers,
             'newArrivals' => $newArrivals,
             'featuredBrands' => $featuredBrands,

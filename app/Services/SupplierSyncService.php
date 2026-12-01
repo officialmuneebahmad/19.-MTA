@@ -162,7 +162,15 @@ class SupplierSyncService
                     isset($p['ProductSubCategoryId']) ? (string)$p['ProductSubCategoryId'] : null,
                     isset($p['ProductSubCategoryTitle']) ? (string)$p['ProductSubCategoryTitle'] : null
                 );
+                $supplierCategoryId = trim((string)($p['ProductCategoryId'] ?? '')) ?: null;
+                $supplierSubcategoryId = isset($p['ProductSubCategoryId']) ? trim((string)$p['ProductSubCategoryId']) : null;
+                $supplierSubcategoryId = $supplierSubcategoryId !== '' ? $supplierSubcategoryId : null;
                 $subcatTitle = isset($p['ProductSubCategoryTitle']) ? trim((string)$p['ProductSubCategoryTitle']) : null;
+                $supplierStockStatus = match ($supplierStatus) {
+                    1 => 'in_stock',
+                    3 => 'coming_soon',
+                    default => 'out_of_stock',
+                };
 
                 // Calculate Selling Price via Master Pricing Engine
                 $sellPrice = $this->calculateSellingPrice($supplierPrice, $markupPercent, $markupFixed, $roundTo);
@@ -184,7 +192,7 @@ class SupplierSyncService
 
                 // Check existing product
                 $existing = $this->db->fetch(
-                    "SELECT id, slug, content_hash, price_override FROM products WHERE supplier_id = ? LIMIT 1",
+                    "SELECT id, slug, content_hash, price_override, manual_overrides, title, category_id, brand_id, stock_status, status, primary_image_url FROM products WHERE supplier_id = ? LIMIT 1",
                     [$rawId]
                 );
 
@@ -195,19 +203,33 @@ class SupplierSyncService
                     }
 
                     if ($existing['content_hash'] === $contentHash) {
-                        // Unchanged: Only touch last_seen_at and ensure active
+                        // Keep admin active/unpublished choices; a supplier check-in must not republish an item.
                         $this->db->execute(
-                            "UPDATE products SET last_seen_at = CURRENT_TIMESTAMP, is_active = 1 WHERE id = ?",
+                            "UPDATE products SET last_seen_at = CURRENT_TIMESTAMP WHERE id = ?",
                             [$existing['id']]
                         );
                         $stats['unchanged_count']++;
                     } else {
+                        $manualOverrides = json_decode((string)($existing['manual_overrides'] ?? '[]'), true);
+                        $manualOverrides = is_array($manualOverrides) ? $manualOverrides : [];
+                        $savedTitle = in_array('title', $manualOverrides, true) ? $existing['title'] : $title;
+                        $savedCategoryId = in_array('category_id', $manualOverrides, true) ? $existing['category_id'] : $catId;
+                        $savedBrandId = in_array('brand_id', $manualOverrides, true) ? $existing['brand_id'] : $brandId;
+                        $savedStockStatus = in_array('stock_status', $manualOverrides, true) ? $existing['stock_status'] : $supplierStockStatus;
+                        $savedStatus = in_array('stock_status', $manualOverrides, true) ? $existing['status'] : $supplierStatus;
+                        $savedImageUrl = in_array('primary_image_url', $manualOverrides, true) ? $existing['primary_image_url'] : $imageUrl;
+                        $savedSubcategoryTitle = in_array('category_id', $manualOverrides, true)
+                            ? $this->db->fetchColumn('SELECT subcategory_title FROM products WHERE id = ?', [$existing['id']])
+                            : $subcatTitle;
+
                         // Content changed: Update fields and updated_at
                         $this->db->execute(
                             "UPDATE products SET
                                 title = ?,
                                 sku = ?,
                                 category_id = ?,
+                                supplier_category_id = COALESCE(?, supplier_category_id),
+                                supplier_subcategory_id = COALESCE(?, supplier_subcategory_id),
                                 subcategory_title = ?,
                                 brand_id = ?,
                                 supplier_price = ?,
@@ -218,21 +240,22 @@ class SupplierSyncService
                                 supplier_description_html = ?,
                                 supplier_link = ?,
                                 content_hash = ?,
-                                is_active = 1,
                                 last_seen_at = CURRENT_TIMESTAMP,
                                 updated_at = CURRENT_TIMESTAMP
                             WHERE id = ?",
                             [
-                                $title,
+                                $savedTitle,
                                 $sku,
-                                $catId,
-                                $subcatTitle,
-                                $brandId,
+                                $savedCategoryId,
+                                $supplierCategoryId,
+                                $supplierSubcategoryId,
+                                $savedSubcategoryTitle,
+                                $savedBrandId,
                                 $supplierPrice,
                                 $sellPrice,
-                                $supplierStatus,
-                                ($supplierStatus === 1 ? 'in_stock' : 'out_of_stock'),
-                                $imageUrl,
+                                $savedStatus,
+                                $savedStockStatus,
+                                $savedImageUrl,
                                 $cleanDetail,
                                 $supplierLink,
                                 $contentHash,
@@ -247,15 +270,17 @@ class SupplierSyncService
 
                     $this->db->execute(
                         "INSERT INTO products (
-                            source, supplier_id, sku, slug, title, category_id, subcategory_title,
+                            source, supplier_id, supplier_category_id, supplier_subcategory_id, sku, slug, title, category_id, subcategory_title,
                             brand_id, supplier_price, sell_price, status, stock_status, primary_image_url,
                             supplier_description_html, supplier_link, content_hash, content_state,
                             is_active, is_published, last_seen_at
                         ) VALUES (
-                            'supplier', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', 1, 1, CURRENT_TIMESTAMP
+                            'supplier', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', 1, 1, CURRENT_TIMESTAMP
                         )",
                         [
                             $rawId,
+                            $supplierCategoryId,
+                            $supplierSubcategoryId,
                             $sku,
                             $slug,
                             $title,
@@ -265,7 +290,7 @@ class SupplierSyncService
                             $supplierPrice,
                             $sellPrice,
                             $supplierStatus,
-                            ($supplierStatus === 1 ? 'in_stock' : 'out_of_stock'),
+                            $supplierStockStatus,
                             $imageUrl,
                             $cleanDetail,
                             $supplierLink,
@@ -299,7 +324,9 @@ class SupplierSyncService
 
             // Invalidate full-page cache so new products immediately render
             try {
-                \App\Core\Cache::flush();
+                foreach (['/', '/best-sellers', '/categories', '/brands', '/search'] as $path) {
+                    \App\Core\Cache::forgetPrefix($path);
+                }
             } catch (\Throwable) {}
 
             // Atomically regenerate XML sitemaps post-sync

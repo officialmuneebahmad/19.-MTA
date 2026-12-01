@@ -235,7 +235,7 @@ class PageController
         $categories = $db->fetchAll(
             "SELECT c.id, c.slug, c.name, COUNT(p.id) AS product_count 
              FROM categories c
-             LEFT JOIN products p ON p.category_id = c.id AND p.is_active = 1
+             LEFT JOIN products p ON p.category_id = c.id AND p.is_active = 1 AND p.is_published = 1
              WHERE c.is_active = 1 
              GROUP BY c.id
              HAVING product_count >= 1
@@ -245,7 +245,7 @@ class PageController
         $brands = $db->fetchAll(
             "SELECT b.id, b.slug, b.name, COUNT(p.id) AS product_count 
              FROM brands b
-             LEFT JOIN products p ON p.brand_id = b.id AND p.is_active = 1
+             LEFT JOIN products p ON p.brand_id = b.id AND p.is_active = 1 AND p.is_published = 1
              WHERE b.is_active = 1
              GROUP BY b.id
              HAVING product_count >= 4

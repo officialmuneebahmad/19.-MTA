@@ -25,7 +25,7 @@ class ProductController
              FROM products p
              LEFT JOIN brands b ON b.id = p.brand_id
              LEFT JOIN categories c ON c.id = p.category_id
-             WHERE p.slug = ? LIMIT 1",
+             WHERE p.slug = ? AND p.is_active = 1 AND p.is_published = 1 LIMIT 1",
             [$slug]
         );
 
@@ -41,19 +41,8 @@ class ProductController
             ]), 404);
         }
 
-        // 2. Check if product is deactivated (410 Gone with noindex)
-        if (empty($product['is_active'])) {
-            $resp->status(410);
-            return $resp->html(View::render('storefront/product-410', [
-                'product' => $product,
-                'meta_title' => 'Discontinued Item — ' . $product['title'],
-                'meta_description' => 'This product has been removed from our active catalog.',
-                'noindex' => true,
-            ]), 410);
-        }
-
-        // 3. All active and published catalog products are indexable in Google Search
-        $isIndexable = !empty($product['is_active']) && !empty($product['is_published']);
+        // Only active, published products are publicly addressable.
+        $isIndexable = true;
 
         // Load Gallery Images
         $images = $db->fetchAll(
@@ -126,6 +115,12 @@ class ProductController
             2 => 'out of stock',
             3 => 'preorder',
             default => 'in stock',
+        };
+        $availability = match ((string)($product['stock_status'] ?? '')) {
+            'out_of_stock' => 'out of stock',
+            'coming_soon' => 'preorder',
+            'in_stock' => 'in stock',
+            default => $availability,
         };
 
         $faqs = SeoService::productFaqs($product);

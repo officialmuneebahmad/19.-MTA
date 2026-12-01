@@ -240,7 +240,7 @@ class SitemapService
                    COUNT(p.id) as prod_count,
                    MAX(p.updated_at) as max_prod_updated
             FROM categories c
-            LEFT JOIN products p ON p.category_id = c.id AND p.is_active = 1
+            LEFT JOIN products p ON p.category_id = c.id AND p.is_active = 1 AND p.is_published = 1
             WHERE c.is_active = 1
             GROUP BY c.id
             ORDER BY c.sort_order ASC, c.id ASC
@@ -291,7 +291,7 @@ class SitemapService
                    COUNT(p.id) as prod_count,
                    MAX(p.updated_at) as max_prod_updated
             FROM brands b
-            LEFT JOIN products p ON p.brand_id = b.id AND p.is_active = 1
+            LEFT JOIN products p ON p.brand_id = b.id AND p.is_active = 1 AND p.is_published = 1
             WHERE b.is_active = 1
             GROUP BY b.id
             ORDER BY b.name ASC
@@ -536,7 +536,7 @@ class SitemapService
             SELECT COUNT(*) FROM (
                 SELECT c.id, COUNT(p.id) as p_count
                 FROM categories c
-                LEFT JOIN products p ON p.category_id = c.id AND p.is_active = 1
+                LEFT JOIN products p ON p.category_id = c.id AND p.is_active = 1 AND p.is_published = 1
                 WHERE c.is_active = 1
                 GROUP BY c.id
                 HAVING p_count < 1
@@ -548,7 +548,7 @@ class SitemapService
             SELECT COUNT(*) FROM (
                 SELECT b.id, COUNT(p.id) as p_count
                 FROM brands b
-                LEFT JOIN products p ON p.brand_id = b.id AND p.is_active = 1
+                LEFT JOIN products p ON p.brand_id = b.id AND p.is_active = 1 AND p.is_published = 1
                 WHERE b.is_active = 1
                 GROUP BY b.id
                 HAVING p_count < 1

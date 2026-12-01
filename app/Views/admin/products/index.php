@@ -142,6 +142,8 @@ $adminPath = mta_admin_path();
                 <?= mta_csrf_field() ?>
                 <input type="hidden" name="return_query" value="<?= e($_SERVER['QUERY_STRING'] ?? '') ?>">
                 <input type="hidden" name="product_id" value="<?= (int)$p['id'] ?>">
+                <input type="hidden" name="is_active" value="<?= !empty($p['is_active']) ? '1' : '0' ?>">
+                <input type="hidden" name="is_published" value="<?= !empty($p['is_published']) ? '1' : '0' ?>">
                 <input type="number" name="price_override" placeholder="Override" value="<?= $p['price_override'] ? (int)$p['price_override'] : '' ?>" style="width: 75px; padding: 0.25rem 0.35rem; font-size: 0.775rem; border: 1px solid #ccc; border-radius: 4px;">
                 <input type="hidden" name="pinned" value="<?= $p['pinned'] ? 0 : 1 ?>">
                 <button type="submit" class="btn btn-secondary btn-sm" title="Toggle Pin or Save Override" style="padding: 0.2rem 0.4rem; font-size: 0.75rem;">

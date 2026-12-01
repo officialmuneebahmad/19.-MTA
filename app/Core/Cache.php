@@ -34,6 +34,7 @@ class Cache
                 return file_get_contents($file);
             }
             unlink($file);
+            @unlink(substr($file, 0, -5) . '.path');
         }
         return null;
     }
@@ -43,6 +44,8 @@ class Cache
         self::init();
         $file = self::$cacheDir . '/' . self::key($url) . '.html';
         file_put_contents($file, $html, LOCK_EX);
+        $path = parse_url($url, PHP_URL_PATH) ?: '/';
+        file_put_contents(substr($file, 0, -5) . '.path', $path, LOCK_EX);
     }
 
     public static function forget(string $url): void
@@ -52,17 +55,55 @@ class Cache
         if (file_exists($file)) {
             unlink($file);
         }
+        $pathFile = substr($file, 0, -5) . '.path';
+        if (file_exists($pathFile)) {
+            unlink($pathFile);
+        }
+    }
+
+    /** Forget all query-string variants of a route or route subtree. */
+    public static function forgetPrefix(string $prefix): void
+    {
+        self::init();
+        $prefix = '/' . trim($prefix, '/');
+        if ($prefix === '//') {
+            $prefix = '/';
+        }
+        foreach (glob(self::$cacheDir . '/*.path') ?: [] as $pathFile) {
+            $path = trim((string)@file_get_contents($pathFile));
+            if ($prefix === '/') {
+                $matches = $path === '/';
+            } else {
+                $matches = $path === $prefix || str_starts_with($path, $prefix . '/');
+            }
+            if ($matches) {
+                $htmlFile = substr($pathFile, 0, -5) . '.html';
+                if (is_file($htmlFile)) {
+                    @unlink($htmlFile);
+                }
+                @unlink($pathFile);
+            }
+        }
+
+        // Legacy cache files lack path metadata, so targeted invalidation cannot
+        // identify them. Cache entries naturally expire after one hour.
+    }
+
+    public static function forgetPath(string $path): void
+    {
+        $path = '/' . trim(parse_url($path, PHP_URL_PATH) ?: '/', '/');
+        if ($path === '//') {
+            $path = '/';
+        }
+        self::forgetPrefix($path);
     }
 
     public static function flush(): void
     {
         self::init();
-        $files = glob(self::$cacheDir . '/*.html');
-        if ($files) {
-            foreach ($files as $file) {
-                if (is_file($file)) {
-                    unlink($file);
-                }
+        foreach (glob(self::$cacheDir . '/*') ?: [] as $file) {
+            if (is_file($file) && (str_ends_with($file, '.html') || str_ends_with($file, '.path'))) {
+                @unlink($file);
             }
         }
     }

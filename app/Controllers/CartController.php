@@ -29,9 +29,9 @@ class CartController
             if (!empty($productIds)) {
                 $placeholders = implode(',', array_fill(0, count($productIds), '?'));
                 $products = $db->fetchAll(
-                    "SELECT id, slug, sku, title, sell_price, primary_image_url, is_active, stock_status
+                    "SELECT id, slug, sku, title, sell_price, primary_image_url, is_active, is_published, stock_status, status
                      FROM products 
-                     WHERE id IN ($placeholders) AND is_active = 1",
+                     WHERE id IN ($placeholders) AND is_active = 1 AND is_published = 1 AND stock_status = 'in_stock' AND status = 1",
                     $productIds
                 );
 
@@ -79,7 +79,7 @@ class CartController
 
         if ($productId > 0) {
             $db = Database::getInstance();
-            $product = $db->fetch("SELECT id FROM products WHERE id = ? AND is_active = 1 LIMIT 1", [$productId]);
+            $product = $db->fetch("SELECT id FROM products WHERE id = ? AND is_active = 1 AND is_published = 1 AND stock_status = 'in_stock' AND status = 1 LIMIT 1", [$productId]);
             
             if ($product) {
                 $session = Session::getInstance();
@@ -87,6 +87,8 @@ class CartController
                 $cart[$productId] = ($cart[$productId] ?? 0) + $quantity;
                 $session->set('cart', $cart);
                 $session->setFlash('success', 'Item added to cart.');
+            } else {
+                Session::getInstance()->setFlash('warning', 'This item is currently unavailable to order.');
             }
         }
 

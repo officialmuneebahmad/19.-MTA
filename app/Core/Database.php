@@ -120,6 +120,16 @@ class Database
                 $pCols = array_column($this->pdo->query("PRAGMA table_info(products)")->fetchAll(PDO::FETCH_ASSOC), 'name');
                 if (!empty($pCols) && !in_array('stock_status', $pCols, true)) {
                     $this->pdo->exec("ALTER TABLE products ADD COLUMN stock_status TEXT NOT NULL DEFAULT 'in_stock';");
+                    $this->pdo->exec("UPDATE products SET stock_status = CASE status WHEN 1 THEN 'in_stock' WHEN 3 THEN 'coming_soon' ELSE 'out_of_stock' END;");
+                }
+                if (!empty($pCols) && !in_array('supplier_category_id', $pCols, true)) {
+                    $this->pdo->exec('ALTER TABLE products ADD COLUMN supplier_category_id TEXT NULL;');
+                }
+                if (!empty($pCols) && !in_array('supplier_subcategory_id', $pCols, true)) {
+                    $this->pdo->exec('ALTER TABLE products ADD COLUMN supplier_subcategory_id TEXT NULL;');
+                }
+                if (!empty($pCols) && !in_array('manual_overrides', $pCols, true)) {
+                    $this->pdo->exec('ALTER TABLE products ADD COLUMN manual_overrides TEXT NULL;');
                 }
 
                 // Orders
@@ -213,6 +223,17 @@ class Database
                 $check = $this->pdo->query("SHOW COLUMNS FROM products LIKE 'stock_status'")->fetch();
                 if (!$check) {
                     $this->pdo->exec("ALTER TABLE products ADD COLUMN stock_status VARCHAR(20) NOT NULL DEFAULT 'in_stock';");
+                    $this->pdo->exec("UPDATE products SET stock_status = CASE status WHEN 1 THEN 'in_stock' WHEN 3 THEN 'coming_soon' ELSE 'out_of_stock' END;");
+                }
+                foreach ([
+                    'supplier_category_id' => 'VARCHAR(50) NULL',
+                    'supplier_subcategory_id' => 'VARCHAR(50) NULL',
+                    'manual_overrides' => 'JSON NULL',
+                ] as $column => $definition) {
+                    $columnCheck = $this->pdo->query("SHOW COLUMNS FROM products LIKE '{$column}'")->fetch();
+                    if (!$columnCheck) {
+                        $this->pdo->exec("ALTER TABLE products ADD COLUMN {$column} {$definition}");
+                    }
                 }
 
                 // Orders

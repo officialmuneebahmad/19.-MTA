@@ -1,118 +1,48 @@
-<?php
-/**
- * Multan Tech Accessories — Admin Banners View
- */
-$adminPath = mta_admin_path();
-?>
+<?php $adminPath = mta_admin_path(); ?>
 <div class="admin-grid-2col">
-
-  <!-- Banners List -->
   <div class="admin-card">
-    <div class="admin-card-header">
-      <div class="admin-card-title">Active Carousel Slides</div>
-    </div>
-
-    <div class="admin-table-responsive">
-      <table class="admin-table">
-      <thead>
-        <tr>
-          <th>Badge & Title</th>
-          <th>Link</th>
-          <th>Order</th>
-          <th>Status</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody>
-        <?php if (!empty($banners)): ?>
-          <?php foreach ($banners as $b): ?>
-            <tr>
-              <td>
-                <?php if (!empty($b['badge'])): ?>
-                  <span class="badge badge-warning"><?= e($b['badge']) ?></span>
-                <?php endif; ?>
-                <div style="font-weight: 700; margin-top: 0.25rem;"><?= e($b['title']) ?></div>
-                <div style="font-size: 0.8rem; color: #777;"><?= e($b['subtitle'] ?? '') ?></div>
-              </td>
-              <td><code><?= e($b['link']) ?></code></td>
-              <td><?= (int)$b['sort_order'] ?></td>
-              <td>
-                <span class="badge <?= $b['is_active'] ? 'badge-success' : 'badge-neutral' ?>">
-                  <?= $b['is_active'] ? 'Active' : 'Inactive' ?>
-                </span>
-              </td>
-              <td>
-                <form action="<?= e($adminPath) ?>/banners/<?= (int)$b['id'] ?>/delete" method="POST" onsubmit="return mtaConfirmTwice('Are you sure you want to delete this banner?', '⚠️ FINAL CONFIRMATION: Permanently delete this banner slide?');">
-                  <?= mta_csrf_field() ?>
-                  <button type="submit" class="btn btn-danger btn-sm" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;">
-                    Delete
-                  </button>
-                </form>
-              </td>
-            </tr>
-          <?php endforeach; ?>
-        <?php else: ?>
-          <tr>
-            <td colspan="5" style="text-align: center; padding: 2rem; color: #777;">
-              No banners found. Default template banners will be shown on homepage.
-            </td>
-          </tr>
-        <?php endif; ?>
-      </tbody>
-      </table>
-    </div>
+    <div class="admin-card-header"><div class="admin-card-title">Homepage Carousel Slides</div></div>
+    <?php if (empty($banners)): ?>
+      <p>No banners configured. Add a banner to display a homepage carousel.</p>
+    <?php endif; ?>
+    <?php foreach ($banners as $banner): ?>
+      <form action="<?= e($adminPath) ?>/banners/<?= (int)$banner['id'] ?>" method="POST" enctype="multipart/form-data" class="admin-panel-card" style="margin:1rem 0;">
+        <?= mta_csrf_field() ?>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+          <div class="form-group"><label>Title</label><input name="title" maxlength="255" required class="form-control" value="<?= e($banner['title']) ?>"></div>
+          <div class="form-group"><label>Button text</label><input name="button_text" maxlength="100" class="form-control" value="<?= e($banner['button_text'] ?? '') ?>"></div>
+          <div class="form-group"><label>Description</label><textarea name="subtitle" maxlength="255" rows="2" class="form-control"><?= e($banner['subtitle'] ?? '') ?></textarea></div>
+          <div class="form-group"><label>Destination URL</label><input name="link_url" maxlength="500" class="form-control" value="<?= e($banner['link_url'] ?? '') ?>"></div>
+          <div class="form-group"><label>Desktop image URL/path</label><input name="desktop_image" maxlength="500" required class="form-control" value="<?= e($banner['desktop_image']) ?>"><input type="file" name="desktop_image_upload" accept="image/jpeg,image/png,image/webp" class="form-control" aria-label="Upload desktop banner"></div>
+          <div class="form-group"><label>Mobile image URL/path</label><input name="mobile_image" maxlength="500" class="form-control" value="<?= e($banner['mobile_image'] ?? '') ?>"><input type="file" name="mobile_image_upload" accept="image/jpeg,image/png,image/webp" class="form-control" aria-label="Upload mobile banner"><label><input type="checkbox" name="remove_mobile_image" value="1"> Remove mobile image</label></div>
+          <div class="form-group"><label>Alt text</label><input name="alt_text" maxlength="255" class="form-control" value="<?= e($banner['alt_text'] ?? '') ?>"></div>
+          <div class="form-group"><label>Sort order</label><input name="sort_order" type="number" class="form-control" value="<?= (int)$banner['sort_order'] ?>"></div>
+          <div class="form-group"><label>Start date</label><input name="start_date" type="datetime-local" class="form-control" value="<?= !empty($banner['start_date']) ? e(date('Y-m-d\TH:i', strtotime($banner['start_date']))) : '' ?>"></div>
+          <div class="form-group"><label>End date</label><input name="end_date" type="datetime-local" class="form-control" value="<?= !empty($banner['end_date']) ? e(date('Y-m-d\TH:i', strtotime($banner['end_date']))) : '' ?>"></div>
+        </div>
+        <label style="display:block;margin:0.75rem 0;"><input type="checkbox" name="is_active" value="1" <?= !empty($banner['is_active']) ? 'checked' : '' ?>> Active</label>
+        <button type="submit" class="btn btn-primary">Save banner</button>
+        <button type="submit" formaction="<?= e($adminPath) ?>/banners/<?= (int)$banner['id'] ?>/delete" formmethod="POST" class="btn btn-danger" onclick="return confirm('Delete this banner?')">Delete</button>
+      </form>
+    <?php endforeach; ?>
   </div>
 
-  <!-- Create Banner Form -->
   <div class="admin-card">
-    <div class="admin-card-header">
-      <div class="admin-card-title">Add Carousel Slide</div>
-    </div>
-
-    <form action="<?= e($adminPath) ?>/banners" method="POST">
+    <div class="admin-card-header"><div class="admin-card-title">Add Carousel Slide</div></div>
+    <form action="<?= e($adminPath) ?>/banners" method="POST" enctype="multipart/form-data">
       <?= mta_csrf_field() ?>
-
-      <div class="form-group">
-        <label for="badge">Slide Badge (e.g. MULTAN EXCLUSIVE)</label>
-        <input type="text" id="badge" name="badge" class="form-control" placeholder="NEW ARRIVAL">
-      </div>
-
-      <div class="form-group">
-        <label for="title">Headline Title *</label>
-        <input type="text" id="title" name="title" required class="form-control" placeholder="GaN Fast Chargers & USB-C Power Gear">
-      </div>
-
-      <div class="form-group">
-        <label for="subtitle">Subtitle / Promotion Text</label>
-        <textarea id="subtitle" name="subtitle" rows="2" class="form-control" placeholder="Authentic 65W and 100W laptop chargers with 3-day checking warranty across Pakistan."></textarea>
-      </div>
-
-      <div class="form-group">
-        <label for="link">Destination URL</label>
-        <input type="text" id="link" name="link" value="/categories/chargers-and-cables" class="form-control">
-      </div>
-
-      <div class="form-group">
-        <label for="image_url">Background / Side Image URL</label>
-        <input type="text" id="image_url" name="image_url" value="/assets/images/banner1.webp" class="form-control">
-      </div>
-
-      <div class="form-group">
-        <label for="sort_order">Sort Order (0 = first)</label>
-        <input type="number" id="sort_order" name="sort_order" value="0" class="form-control">
-      </div>
-
-      <div class="form-group">
-        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
-          <input type="checkbox" name="is_active" value="1" checked>
-          <span>Active & Visible</span>
-        </label>
-      </div>
-
-      <button type="submit" class="btn btn-primary" style="width: 100%;">
-        Save Carousel Slide
-      </button>
+      <div class="form-group"><label>Title *</label><input name="title" maxlength="255" required class="form-control"></div>
+      <div class="form-group"><label>Description</label><textarea name="subtitle" maxlength="255" rows="2" class="form-control"></textarea></div>
+      <div class="form-group"><label>Destination URL</label><input name="link_url" maxlength="500" value="/categories" class="form-control"></div>
+      <div class="form-group"><label>Button text</label><input name="button_text" maxlength="100" class="form-control"></div>
+      <div class="form-group"><label>Desktop image URL/path *</label><input name="desktop_image" maxlength="500" class="form-control"><input type="file" name="desktop_image_upload" accept="image/jpeg,image/png,image/webp" class="form-control" aria-label="Upload desktop banner"></div>
+      <div class="form-group"><label>Mobile image URL/path</label><input name="mobile_image" maxlength="500" class="form-control"><input type="file" name="mobile_image_upload" accept="image/jpeg,image/png,image/webp" class="form-control" aria-label="Upload mobile banner"></div>
+      <div class="form-group"><label>Alt text</label><input name="alt_text" maxlength="255" class="form-control"></div>
+      <div class="form-group"><label>Sort order (0 = first)</label><input type="number" name="sort_order" value="0" class="form-control"></div>
+      <div class="form-group"><label>Start date</label><input type="datetime-local" name="start_date" class="form-control"></div>
+      <div class="form-group"><label>End date</label><input type="datetime-local" name="end_date" class="form-control"></div>
+      <label style="display:block;margin:0.75rem 0;"><input type="checkbox" name="is_active" value="1" checked> Active</label>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Save carousel slide</button>
     </form>
   </div>
-
 </div>

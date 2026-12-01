@@ -57,6 +57,24 @@ class ImageProcessor
                 return $this->createMockWebpDerivatives($productId);
             }
 
+            if (str_starts_with($imageUrl, '/assets/images/products/admin-') || str_starts_with($imageUrl, '/storage/images/admin-')) {
+                $filename = basename($imageUrl);
+                if (!preg_match('/^admin-[a-f0-9]{32}\.webp$/', $filename)) {
+                    return false;
+                }
+                $sourceDir = str_starts_with($imageUrl, '/assets/images/products/')
+                    ? MTA_ROOT . '/assets/images/products'
+                    : $this->storageDir;
+                $localFile = $sourceDir . '/' . $filename;
+                $realStorage = realpath($sourceDir);
+                $realFile = realpath($localFile);
+                if ($realStorage === false || $realFile === false || !str_starts_with($realFile, $realStorage . DIRECTORY_SEPARATOR)) {
+                    return false;
+                }
+                $binary = file_get_contents($realFile);
+                return $binary !== false && $this->generateWebpFromBinary($productId, $binary);
+            }
+
             // Download with timeout
             $ch = curl_init($imageUrl);
             curl_setopt_array($ch, [
@@ -101,7 +119,7 @@ class ImageProcessor
             $textColor = imagecolorallocate($im, 184, 83, 47); // Accent color
             imagestring($im, 5, (int)($w / 2 - 80), (int)($h / 2 - 10), "Multan Tech #{$productId} ({$w}px)", $textColor);
 
-            $filename = "prod_{$productId}_{$w}.webp";
+            $filename = "prod_{$productId}_{$w}-" . bin2hex(random_bytes(6)) . '.webp';
             $fullPath = $this->storageDir . '/' . $filename;
             imagewebp($im, $fullPath, 82);
             imagedestroy($im);
@@ -149,7 +167,7 @@ class ImageProcessor
                 $origWidth, $origHeight
             );
 
-            $filename = "prod_{$productId}_{$targetWidth}.webp";
+            $filename = "prod_{$productId}_{$targetWidth}-" . bin2hex(random_bytes(6)) . '.webp';
             $fullPath = $this->storageDir . '/' . $filename;
             imagewebp($thumb, $fullPath, 82);
             imagedestroy($thumb);

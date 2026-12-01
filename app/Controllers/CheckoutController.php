@@ -35,15 +35,14 @@ class CheckoutController
         $placeholders = implode(',', array_fill(0, count($productIds), '?'));
         
         $products = $db->fetchAll(
-            "SELECT id, slug, sku, title, sell_price, primary_image_url
+            "SELECT id, slug, sku, title, sell_price, primary_image_url, stock_status, status
              FROM products 
-             WHERE id IN ($placeholders) AND is_active = 1",
+             WHERE id IN ($placeholders) AND is_active = 1 AND is_published = 1 AND stock_status = 'in_stock' AND status = 1",
             $productIds
         );
 
-        if (empty($products)) {
-            $session->set('cart', []);
-            $session->setFlash('warning', 'The items in your cart are no longer available.');
+        if (count($products) !== count($cart)) {
+            $session->setFlash('warning', 'One or more items are no longer available. Please review your cart.');
             return $resp->redirect('/cart');
         }
 
@@ -141,15 +140,14 @@ class CheckoutController
         $placeholders = implode(',', array_fill(0, count($productIds), '?'));
         
         $products = $db->fetchAll(
-            "SELECT id, slug, sku, title, sell_price, is_active 
+            "SELECT id, slug, sku, title, sell_price, is_active, is_published, stock_status, status
              FROM products 
-             WHERE id IN ($placeholders) AND is_active = 1",
+             WHERE id IN ($placeholders) AND is_active = 1 AND is_published = 1 AND stock_status = 'in_stock' AND status = 1",
             $productIds
         );
 
-        if (empty($products)) {
-            $session->set('cart', []);
-            $session->setFlash('warning', 'Items are no longer available.');
+        if (count($products) !== count($cart)) {
+            $session->setFlash('warning', 'One or more items are no longer available. Please review your cart.');
             return $resp->redirect('/cart');
         }
 
@@ -177,6 +175,10 @@ class CheckoutController
                     'total_price' => $lineTotal,
                 ];
             }
+        }
+        if (count($orderItemsData) !== count($cart)) {
+            $session->setFlash('warning', 'One or more items are no longer available. Please review your cart.');
+            return $resp->redirect('/cart');
         }
 
         // 5. Calculate delivery

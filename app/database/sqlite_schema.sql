@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS products (
   source TEXT NOT NULL DEFAULT 'supplier',
   source_name TEXT NULL,
   supplier_id TEXT NULL UNIQUE,
+  supplier_category_id TEXT NULL,
+  supplier_subcategory_id TEXT NULL,
   sku TEXT NULL,
   slug TEXT NOT NULL UNIQUE,
   title TEXT NOT NULL,
@@ -67,6 +69,7 @@ CREATE TABLE IF NOT EXISTS products (
   popularity_score INTEGER NOT NULL DEFAULT 0,
   supplier_link TEXT NULL,
   content_hash TEXT NULL,
+  manual_overrides TEXT NULL,
   last_seen_at DATETIME NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP

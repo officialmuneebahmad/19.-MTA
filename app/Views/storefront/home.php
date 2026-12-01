@@ -1,6 +1,6 @@
-<?php
+﻿<?php
 /**
- * Multan Tech Accessories — Homepage View
+ * Multan Tech Accessories â€” Homepage View
  * Exactly matching Section 6 ordering:
  * 1. Hero Carousel (reserved aspect ratio)
  * 2. Shop-by-Category Tiles
@@ -13,49 +13,32 @@
  */
 ?>
 
-<!-- 1. Hero Carousel -->
+<!-- 1. Admin-managed Hero Carousel -->
+<?php if (!empty($banners)): ?>
 <div class="hero-carousel-wrap">
   <div class="hero-carousel" role="region" aria-roledescription="carousel" aria-label="Featured Accessories">
     <div class="carousel-track">
-      
-      <!-- Slide 1 (Store Migration & New Products Announcement) -->
-      <a href="/about" class="carousel-slide" aria-label="multantech.store is now multantech.pk - 500+ New Products">
-        <img src="/assets/images/banners/banner-store-to-pk-migration.webp" alt="multantech.store is now officially multantech.pk - 500+ New Exciting Products" class="carousel-img" width="1024" height="571" fetchpriority="high" loading="eager">
-      </a>
-
-      <!-- Slide 2 (One-Stop Tech Accessories Store) -->
-      <a href="/categories" class="carousel-slide" aria-label="Your One-Stop Tech Accessories Store">
-        <img src="/assets/images/banners/banner-one-stop-tech-store.webp" alt="Multan Tech Accessories - Your One-Stop Tech Accessories Store in Pakistan" class="carousel-img" width="1024" height="571" loading="eager">
-      </a>
-
-      <!-- Slide 3 (Xiaomi Mi WiFi Repeater Pro 300M) -->
-      <a href="/categories/networking" class="carousel-slide" aria-label="Xiaomi Mi WiFi Repeater Pro 300M - Rs. 3,399">
-        <img src="/assets/images/banners/banner-xiaomi-wifi-repeater.webp" alt="Xiaomi Mi WiFi Repeater Pro 300M - 300 Mbps Range Extender in Stock - Rs. 3,399" class="carousel-img" width="1024" height="571" loading="eager">
-      </a>
-
-      <!-- Slide 4 (Xtrike Me KB-512 Keyboard) -->
-      <a href="/categories/gaming" class="carousel-slide" aria-label="Xtrike Me KB-512 Mechanical Feel Keyboard - Rs. 2,999">
-        <img src="/assets/images/banners/banner-xtrike-me-kb512-keyboard.webp" alt="Xtrike Me KB-512 Mechanical Feel Keyboard - 108 Keys USB-C Wired - Rs. 2,999" class="carousel-img" width="1024" height="571" loading="eager">
-      </a>
-
-      <!-- Slide 5 (Aspor 8GB Class 10 Micro SD Card) -->
-      <a href="/categories/storage-and-memory" class="carousel-slide" aria-label="Aspor 8GB Class 10 Micro SD Card - Rs. 999">
-        <img src="/assets/images/banners/banner-aspor-8gb-microsd.webp" alt="Aspor 8GB Class 10 High Speed Micro SD Card with SD Adapter - Rs. 999" class="carousel-img" width="1024" height="571" loading="eager">
-      </a>
-
+      <?php foreach ($banners as $index => $banner): ?>
+        <?php $bannerLink = trim((string)($banner['link_url'] ?? '')); ?>
+        <?php if ($bannerLink !== ''): ?><a href="<?= e($bannerLink) ?>" class="carousel-slide" aria-label="<?= e($banner['alt_text'] ?: $banner['title']) ?>"><?php else: ?><div class="carousel-slide"><?php endif; ?>
+          <picture>
+            <?php if (!empty($banner['mobile_image'])): ?><source media="(max-width: 700px)" srcset="<?= e($banner['mobile_image']) ?>"><?php endif; ?>
+            <img src="<?= e($banner['desktop_image']) ?>" alt="<?= e($banner['alt_text'] ?: $banner['title']) ?>" class="carousel-img" width="1024" height="571" <?= $index === 0 ? 'fetchpriority="high" loading="eager"' : 'loading="lazy"' ?>>
+          </picture>
+          <?php if (!empty($banner['subtitle']) || !empty($banner['button_text'])): ?>
+            <span class="visually-hidden"><?= e(trim(($banner['title'] ?? '') . ' ' . ($banner['subtitle'] ?? '') . ' ' . ($banner['button_text'] ?? ''))) ?></span>
+          <?php endif; ?>
+        <?php if ($bannerLink !== ''): ?></a><?php else: ?></div><?php endif; ?>
+      <?php endforeach; ?>
     </div>
-
-    <!-- Carousel Indicator Dots -->
     <div class="carousel-dots">
-      <button class="carousel-dot active" aria-label="Slide 1"></button>
-      <button class="carousel-dot" aria-label="Slide 2"></button>
-      <button class="carousel-dot" aria-label="Slide 3"></button>
-      <button class="carousel-dot" aria-label="Slide 4"></button>
-      <button class="carousel-dot" aria-label="Slide 5"></button>
+      <?php foreach ($banners as $index => $banner): ?>
+        <button class="carousel-dot<?= $index === 0 ? ' active' : '' ?>" aria-label="Slide <?= (int)$index + 1 ?>"></button>
+      <?php endforeach; ?>
     </div>
   </div>
 </div>
-
+<?php endif; ?>
 <div class="container">
 
   <!-- Main Accessible H1 for Technical SEO Crawlers -->
@@ -78,7 +61,7 @@
       <strong class="domain-migration-highlight-text">multantech.store is now multantech.pk.</strong>
     </div>
     <p class="domain-migration-sub">
-      We have officially moved to Pakistan’s national domain (<strong>.pk</strong>). All products, customer orders, warranty protections, and WhatsApp support continue seamlessly at <strong>multantech.pk</strong>.
+      We have officially moved to Pakistanâ€™s national domain (<strong>.pk</strong>). All products, customer orders, warranty protections, and WhatsApp support continue seamlessly at <strong>multantech.pk</strong>.
     </p>
   </aside>
 
@@ -251,3 +234,4 @@
   </section>
 
 </div>
+

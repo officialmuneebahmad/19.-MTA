@@ -14,7 +14,12 @@
 
 $sellPrice = (float)($product['sell_price'] ?? 0);
 $supplierPrice = (float)($product['supplier_price'] ?? 0);
-$status = (int)($product['status'] ?? 1); // 1 InStock, 2 OutOfStock, 3 ComingSoon
+$status = match ((string)($product['stock_status'] ?? '')) {
+    'in_stock' => 1,
+    'out_of_stock' => 2,
+    'coming_soon' => 3,
+    default => (int)($product['status'] ?? 1),
+}; // Keep the legacy numeric status as a fallback.
 
 $badgeClass = match ($status) {
     1 => 'badge-in-stock',

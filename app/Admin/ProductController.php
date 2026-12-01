@@ -172,8 +172,18 @@ class ProductController
         $priceOverride = ($priceOverrideRaw !== '') ? (float)$priceOverrideRaw : null;
 
         $stockStatus = trim((string)$request->post('stock_status', $product['stock_status']));
+        if (!in_array($stockStatus, ['in_stock', 'out_of_stock', 'coming_soon'], true)) {
+            Session::flash('error', 'Invalid stock availability selection.');
+            return $resp->redirect($adminPath . '/products/' . $id . '/edit');
+        }
+        $status = match ($stockStatus) {
+            'in_stock' => 1,
+            'coming_soon' => 3,
+            default => 2,
+        };
         $contentState = trim((string)$request->post('content_state', $product['content_state']));
-        $isActive = (int)$request->post('is_active', 0);
+        $isActive = $request->post('is_active') === '1' ? 1 : 0;
+        $isPublished = $request->post('is_published') === '1' ? 1 : 0;
         $pinned = (int)$request->post('pinned', 0);
         $metaTitle = trim((string)$request->post('meta_title', ''));
         $metaDesc = trim((string)$request->post('meta_description', ''));
@@ -181,11 +191,76 @@ class ProductController
         $primaryImageUrl = trim((string)$request->post('primary_image_url', $product['primary_image_url'] ?? ''));
         $galleryImagesRaw = $request->post('gallery_images', []);
         $galleryImages = is_array($galleryImagesRaw) ? $galleryImagesRaw : [];
+        $upload = $request->file('primary_image_upload');
+        if ($upload && ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            if (($upload['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK || !is_uploaded_file($upload['tmp_name'] ?? '') || ($upload['size'] ?? 0) > 8 * 1024 * 1024) {
+                Session::flash('error', 'Product image upload failed or exceeds the 8 MB limit.');
+                return $resp->redirect($adminPath . '/products/' . $id . '/edit');
+            }
+            $binary = file_get_contents($upload['tmp_name']);
+            $info = $binary !== false ? @getimagesizefromstring($binary) : false;
+            if (!$info || ($info[0] * $info[1]) > 24000000 || !in_array($info['mime'] ?? '', ['image/jpeg', 'image/png', 'image/webp'], true) || !function_exists('imagecreatefromstring') || !function_exists('imagewebp')) {
+                Session::flash('error', 'Use a valid JPEG, PNG, or WebP product image under 24 megapixels.');
+                return $resp->redirect($adminPath . '/products/' . $id . '/edit');
+            }
+            $image = @imagecreatefromstring($binary);
+            $directory = MTA_ROOT . '/assets/images/products';
+            if (!$image || (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory))) {
+                if ($image) { imagedestroy($image); }
+                Session::flash('error', 'The product image could not be processed.');
+                return $resp->redirect($adminPath . '/products/' . $id . '/edit');
+            }
+            $filename = 'admin-' . bin2hex(random_bytes(16)) . '.webp';
+            $saved = imagewebp($image, $directory . '/' . $filename, 84);
+            imagedestroy($image);
+            if (!$saved) {
+                Session::flash('error', 'The product image could not be saved.');
+                return $resp->redirect($adminPath . '/products/' . $id . '/edit');
+            }
+            $primaryImageUrl = '/assets/images/products/' . $filename;
+            $galleryImages = array_values(array_filter($galleryImages, static fn($url): bool => trim((string)$url) !== (string)$product['primary_image_url']));
+            array_unshift($galleryImages, $primaryImageUrl);
+        }
+        foreach (array_merge([$primaryImageUrl], $galleryImages) as $imageUrl) {
+            $imageUrl = trim((string)$imageUrl);
+            if ($imageUrl !== '' && (!filter_var($imageUrl, FILTER_VALIDATE_URL) || !in_array(strtolower((string)parse_url($imageUrl, PHP_URL_SCHEME)), ['http', 'https'], true))) {
+                Session::flash('error', 'Product images must use valid HTTP or HTTPS URLs.');
+                return $resp->redirect($adminPath . '/products/' . $id . '/edit');
+            }
+        }
 
+        $manualOverrides = json_decode((string)($product['manual_overrides'] ?? '[]'), true);
+        $manualOverrides = is_array($manualOverrides) ? $manualOverrides : [];
+        if ($request->post('allow_supplier_updates') === '1') {
+            $manualOverrides = [];
+        } else {
+            $manualOverrides = array_fill_keys(array_values(array_filter($manualOverrides, 'is_string')), true);
+            foreach (['title', 'category_id', 'brand_id', 'stock_status', 'primary_image_url'] as $field) {
+                $manualOverrides[$field] = true;
+            }
+            $manualOverrides = array_keys($manualOverrides);
+        }
+
+        $existingImages = $db->fetchAll('SELECT url FROM product_images WHERE product_id = ? ORDER BY is_primary DESC, sort_order ASC, id ASC', [$id]);
+        $newImages = [];
+        if ($primaryImageUrl !== '') {
+            $newImages[] = $primaryImageUrl;
+        }
+        foreach ($galleryImages as $galleryImage) {
+            $galleryImage = trim((string)$galleryImage);
+            if ($galleryImage !== '' && !in_array($galleryImage, $newImages, true)) {
+                $newImages[] = $galleryImage;
+            }
+        }
+        $oldImages = array_values(array_map(static fn(array $image): string => (string)$image['url'], $existingImages));
         // If gallery has images but primary is empty, use first
         if (empty($primaryImageUrl) && !empty($galleryImages)) {
             $primaryImageUrl = trim((string)$galleryImages[0]);
         }
+        if ($primaryImageUrl !== '' && !in_array($primaryImageUrl, $newImages, true)) {
+            array_unshift($newImages, $primaryImageUrl);
+        }
+        $imagesChanged = $oldImages !== $newImages || (string)($product['primary_image_url'] ?? '') !== $primaryImageUrl;
 
         // If override is set, auto-snap to next value ending in 99
         $notice = "Product #{$id} updated successfully.";
@@ -197,34 +272,41 @@ class ProductController
             $effectiveSellPrice = \App\Services\PricingService::sellPrice((int)round((float)$product['supplier_price']));
         }
 
-        $db->execute(
-            "UPDATE products SET 
-                title = ?, category_id = ?, brand_id = ?, sell_price = ?, price_override = ?,
-                stock_status = ?, content_state = ?, is_active = ?, pinned = ?,
-                meta_title = ?, meta_description = ?, description_html = ?,
-                primary_image_url = ?, updated_at = ?
-             WHERE id = ?",
-            [
+        try {
+            $db->beginTransaction();
+            $db->execute(
+                "UPDATE products SET
+                    title = ?, category_id = ?, brand_id = ?, sell_price = ?, price_override = ?,
+                    status = ?, stock_status = ?, content_state = ?, is_active = ?, is_published = ?, pinned = ?,
+                    meta_title = ?, meta_description = ?, description_html = ?, primary_image_url = ?,
+                    image_400 = ?, image_800 = ?, image_1200 = ?, manual_overrides = ?, updated_at = ?
+                 WHERE id = ?",
+                [
                 $title,
                 $categoryId ?: null,
                 $brandId ?: null,
                 $effectiveSellPrice,
                 $priceOverride,
+                $status,
                 $stockStatus,
                 $contentState,
                 $isActive,
+                $isPublished,
                 $pinned,
                 $metaTitle ?: null,
                 $metaDesc ?: null,
                 $descHtml ?: null,
                 $primaryImageUrl ?: null,
+                $imagesChanged ? null : $product['image_400'],
+                $imagesChanged ? null : $product['image_800'],
+                $imagesChanged ? null : $product['image_1200'],
+                json_encode(array_values(array_unique($manualOverrides))),
                 date('Y-m-d H:i:s'),
                 $id,
-            ]
-        );
+                ]
+            );
 
-        // Sync product_images gallery
-        try {
+            // Replace only this product's gallery records. Original image files are retained.
             $db->execute("DELETE FROM product_images WHERE product_id = ?", [$id]);
             
             $allImages = [];
@@ -254,14 +336,17 @@ class ProductController
                     ]
                 );
             }
-        } catch (\Throwable $imgErr) {
-            error_log("Failed to sync product_images: " . $imgErr->getMessage());
+            $db->commit();
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            error_log('Product update failed; see server diagnostic for the request context.');
+            Session::flash('error', 'Could not save product changes. Please try again.');
+            return $resp->redirect($adminPath . '/products/' . $id . '/edit');
         }
 
-        // Flush full-page cache
-        try {
-            \App\Core\Cache::flush();
-        } catch (\Throwable) {}
+        $this->invalidateProductPages((string)$product['slug']);
 
         Session::flash('success', "Product #{$id} updated successfully.");
         return $resp->redirect($adminPath . '/products');
@@ -301,13 +386,11 @@ class ProductController
         }
 
         $db->execute(
-            "UPDATE products SET price_override = ?, sell_price = ?, pinned = ?, is_active = ?, updated_at = ? WHERE id = ?",
-            [$priceOverride, $sellPrice, $pinned, $isActive, date('Y-m-d H:i:s'), $id]
+            "UPDATE products SET price_override = ?, sell_price = ?, pinned = ?, is_active = ?, is_published = ?, updated_at = ? WHERE id = ?",
+            [$priceOverride, $sellPrice, $pinned, $isActive, (int)$request->post('is_published', $product['is_published']), date('Y-m-d H:i:s'), $id]
         );
 
-        try {
-            \App\Core\Cache::flush();
-        } catch (\Throwable) {}
+        $this->invalidateProductPages((string)$product['slug']);
 
         $returnQuery = trim((string)$request->post('return_query', ''));
         $redirectUrl = $adminPath . '/products';
@@ -327,7 +410,7 @@ class ProductController
         $resp = new Response();
         $db = Database::getInstance();
 
-        $product = $db->fetch("SELECT id, title FROM products WHERE id = ? LIMIT 1", [$id]);
+        $product = $db->fetch("SELECT id, title, slug FROM products WHERE id = ? LIMIT 1", [$id]);
         if (!$product) {
             Session::flash('error', 'Product not found.');
             return $resp->redirect($adminPath . '/products');
@@ -335,26 +418,41 @@ class ProductController
 
         try {
             $db->beginTransaction();
-            $db->execute("DELETE FROM product_images WHERE product_id = ?", [$id]);
-            $db->execute("DELETE FROM products WHERE id = ?", [$id]);
+            $orderReferences = (int)$db->fetchColumn('SELECT COUNT(*) FROM order_items WHERE product_id = ?', [$id]);
+            if ($orderReferences > 0) {
+                $db->execute('UPDATE products SET is_active = 0, is_published = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [$id]);
+                $action = 'archive_product_with_order_history';
+                $message = "Product '{$product['title']}' is referenced by order history and was archived instead of deleted.";
+            } else {
+                $db->execute("DELETE FROM product_images WHERE product_id = ?", [$id]);
+                $db->execute("DELETE FROM products WHERE id = ?", [$id]);
+                $action = 'delete_product';
+                $message = "Product '{$product['title']}' was permanently deleted.";
+            }
             $db->commit();
 
-            try {
-                \App\Core\Cache::flush();
-            } catch (\Throwable) {}
+            $this->invalidateProductPages((string)$product['slug']);
 
-            \App\Services\AuditLogger::log('delete_product', 'product', (string)$id, [
-                'title' => $product['title']
+            \App\Services\AuditLogger::log($action, 'product', (string)$id, [
+                'has_order_history' => $orderReferences > 0,
             ]);
 
-            Session::flash('success', "Product '{$product['title']}' was permanently deleted.");
-        } catch (\Throwable $e) {
+            Session::flash('success', $message);
+        } catch (\Throwable) {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            Session::flash('error', "Could not delete product: " . $e->getMessage());
+            Session::flash('error', 'Could not safely remove this product. No order history was changed.');
         }
 
         return $resp->redirect($adminPath . '/products');
+    }
+
+    private function invalidateProductPages(string $slug): void
+    {
+        \App\Core\Cache::forgetPath('/products/' . $slug);
+        foreach (['/', '/best-sellers', '/categories', '/brands'] as $path) {
+            \App\Core\Cache::forgetPrefix($path);
+        }
     }
 }

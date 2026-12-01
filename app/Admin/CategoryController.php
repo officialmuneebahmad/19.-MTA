@@ -13,6 +13,7 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Core\Session;
 use App\Core\View;
+use App\Core\Cache;
 
 class CategoryController
 {
@@ -66,6 +67,10 @@ class CategoryController
                  VALUES (?, ?, ?, ?, ?, 1, ?)",
                 [$name, $slug, $parentId, $intro ?: null, $sortOrder, date('Y-m-d H:i:s')]
             );
+            $newCategoryId = (int)$db->lastInsertId();
+            $db->execute('UPDATE categories SET product_count = (SELECT COUNT(*) FROM products WHERE category_id = categories.id AND is_active = 1 AND is_published = 1) WHERE id = ?', [$newCategoryId]);
+            Cache::forgetPrefix('/categories');
+            Cache::forgetPath('/');
             Session::flash('success', "Category '{$name}' created successfully.");
         } catch (\Throwable $e) {
             Session::flash('error', 'Could not create category: ' . $e->getMessage());
@@ -128,6 +133,9 @@ class CategoryController
                     );
                 }
             }
+
+            Cache::forgetPrefix('/categories');
+            Cache::forgetPath('/');
 
             Session::flash('success', 'Mapping updated and linked products synchronized.');
         }

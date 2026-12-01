@@ -235,6 +235,7 @@ $router->post("/{$adminBase}/export/download", [AdminExportController::class, 'd
 // Banners
 $router->get("/{$adminBase}/banners", [AdminBannerController::class, 'index'], $adminMw);
 $router->post("/{$adminBase}/banners", [AdminBannerController::class, 'store'], $adminCsrfMw);
+$router->post("/{$adminBase}/banners/{id}", [AdminBannerController::class, 'update'], $adminCsrfMw);
 $router->post("/{$adminBase}/banners/{id}/delete", [AdminBannerController::class, 'delete'], $adminCsrfMw);
 
 // Buying Guides

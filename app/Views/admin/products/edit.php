@@ -198,7 +198,7 @@ if (empty($initialImages) && !empty($existingPrimary)) {
     </div>
   </div>
 
-  <form action="<?= e($adminPath) ?>/products/<?= (int)$product['id'] ?>" method="POST" id="edit-product-form">
+  <form action="<?= e($adminPath) ?>/products/<?= (int)$product['id'] ?>" method="POST" enctype="multipart/form-data" id="edit-product-form">
     <?= mta_csrf_field() ?>
 
     <input type="hidden" name="primary_image_url" id="primary-image-input" value="<?= e($existingPrimary) ?>">
@@ -258,6 +258,11 @@ if (empty($initialImages) && !empty($existingPrimary)) {
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
               <span>+ Add Image</span>
             </button>
+          </div>
+          <div class="form-group" style="margin-top:0.85rem;">
+            <label for="primary-image-upload">Or upload a new primary image</label>
+            <input type="file" id="primary-image-upload" name="primary_image_upload" accept="image/jpeg,image/png,image/webp" class="form-control">
+            <div class="form-help">JPEG, PNG, or WebP; up to 8 MB. The image processor creates versioned 400, 800, and 1200 px WebP derivatives.</div>
           </div>
 
           <div id="cloudinary-gallery" class="cloudinary-gallery-grid">
@@ -344,6 +349,21 @@ if (empty($initialImages) && !empty($existingPrimary)) {
               <option value="ai_draft" <?= $product['content_state'] === 'ai_draft' ? 'selected' : '' ?>>AI Draft (Needs Review)</option>
               <option value="supplier_raw" <?= $product['content_state'] === 'supplier_raw' ? 'selected' : '' ?>>Supplier Raw (Noindex)</option>
             </select>
+          </div>
+
+          <div class="form-group">
+            <label style="display: flex; align-items: center; gap: 0.65rem; cursor: pointer; user-select: none;">
+              <input type="checkbox" name="is_published" value="1" <?= !empty($product['is_published']) ? 'checked' : '' ?> style="accent-color: #0EA5E9; transform: scale(1.2);">
+              <span>Published on Storefront</span>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label style="display: flex; align-items: flex-start; gap: 0.65rem; cursor: pointer; user-select: none;">
+              <input type="checkbox" name="allow_supplier_updates" value="1" style="accent-color: #0EA5E9; transform: scale(1.2); margin-top:0.2rem;">
+              <span>Allow supplier feed to update title, category, brand, stock, and primary image</span>
+            </label>
+            <div class="form-help">Check to clear saved manual field overrides. Price override remains independently controlled.</div>
           </div>
 
           <div class="form-group">

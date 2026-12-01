@@ -21,7 +21,7 @@ class CategoryController
         $categories = $db->fetchAll(
             "SELECT c.id, c.slug, c.name, c.intro_html, COUNT(p.id) AS product_count 
              FROM categories c
-             JOIN products p ON p.category_id = c.id AND p.is_active = 1
+             JOIN products p ON p.category_id = c.id AND p.is_active = 1 AND p.is_published = 1
              WHERE c.parent_id IS NULL AND c.is_active = 1 
              GROUP BY c.id
              HAVING product_count > 0
@@ -87,7 +87,7 @@ class CategoryController
         $baseSql = "SELECT p.*, b.name AS brand_name 
                     FROM products p
                     LEFT JOIN brands b ON b.id = p.brand_id
-                    WHERE p.category_id IN ({$catPlaceholders}) AND p.is_active = 1
+                    WHERE p.category_id IN ({$catPlaceholders}) AND p.is_active = 1 AND p.is_published = 1
                     ORDER BY {$orderBy}";
 
         $pagination = $db->paginate($baseSql, $catIds, $page, 24);
