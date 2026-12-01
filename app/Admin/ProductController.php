@@ -13,87 +13,75 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Core\Session;
 use App\Core\View;
-use App\Services\SearchService;
 
 class ProductController
 {
     public function index(Request $request): Response
     {
         $db = Database::getInstance();
-        $page = max(1, (int)$request->get('page', 1));
+        $page = max(1, min(100000, (int)$request->get('page', 1)));
         $perPage = 25;
         $offset = ($page - 1) * $perPage;
 
         $search = trim((string)$request->get('q', ''));
         $categoryId = (int)$request->get('category_id', 0);
+        $brandId = (int)$request->get('brand_id', 0);
         $stockStatus = trim((string)$request->get('stock_status', ''));
         $contentState = trim((string)$request->get('content_state', ''));
+        $publication = (string)$request->get('publication', '');
+        $source = (string)$request->get('source', '');
+        $sort = (string)$request->get('sort', 'updated');
+        $direction = strtolower((string)$request->get('direction', 'desc')) === 'asc' ? 'ASC' : 'DESC';
+        $sortColumns = ['updated' => 'p.updated_at', 'name' => 'p.title', 'price' => 'p.sell_price'];
+        $orderBy = $sortColumns[$sort] ?? $sortColumns['updated'];
+        if (!in_array($stockStatus, ['in_stock', 'out_of_stock', 'coming_soon'], true)) { $stockStatus = ''; }
+        if (!in_array($contentState, ['approved', 'ai_draft', 'supplier_raw'], true)) { $contentState = ''; }
+        if (!in_array($publication, ['', 'published', 'unpublished'], true)) { $publication = ''; }
+        if (!in_array($source, ['', 'supplier', 'manual'], true)) { $source = ''; }
 
+        $where = ['1 = 1'];
+        $params = [];
         if ($search !== '') {
-            $searchResult = SearchService::searchAdmin(
-                $search,
-                [
-                    'category_id' => $categoryId,
-                    'stock_status' => $stockStatus,
-                    'content_state' => $contentState,
-                ],
-                $perPage,
-                $offset
-            );
-            $products = $searchResult['items'];
-            $total = $searchResult['total'];
-        } else {
-            $where = ['1=1'];
-            $params = [];
-
-            if ($categoryId > 0) {
-                $where[] = 'p.category_id = ?';
-                $params[] = $categoryId;
-            }
-
-            if ($stockStatus !== '') {
-                $where[] = 'p.stock_status = ?';
-                $params[] = $stockStatus;
-            }
-
-            if ($contentState !== '') {
-                $where[] = 'p.content_state = ?';
-                $params[] = $contentState;
-            }
-
-            $whereClause = implode(' AND ', $where);
-
-            // Count total
-            $countRow = $db->fetch(
-                "SELECT COUNT(p.id) as total FROM products p WHERE {$whereClause}",
-                $params
-            );
-            $total = (int)($countRow['total'] ?? 0);
-
-            // Fetch products
-            $products = $db->fetchAll(
-                "SELECT p.*, b.name AS brand_name, c.name AS category_name
-                 FROM products p
-                 LEFT JOIN brands b ON b.id = p.brand_id
-                 LEFT JOIN categories c ON c.id = p.category_id
-                 WHERE {$whereClause}
-                 ORDER BY p.id DESC
-                 LIMIT " . (int)$perPage . " OFFSET " . (int)$offset,
-                $params
-            );
+            $where[] = '(p.title LIKE ? OR p.sku LIKE ? OR p.supplier_id LIKE ?)';
+            $like = '%' . $search . '%';
+            array_push($params, $like, $like, $like);
         }
+        if ($categoryId > 0) { $where[] = 'p.category_id = ?'; $params[] = $categoryId; }
+        if ($brandId > 0) { $where[] = 'p.brand_id = ?'; $params[] = $brandId; }
+        if ($stockStatus !== '') { $where[] = 'p.stock_status = ?'; $params[] = $stockStatus; }
+        if ($contentState !== '') { $where[] = 'p.content_state = ?'; $params[] = $contentState; }
+        if ($publication === 'published') { $where[] = 'p.is_active = 1 AND p.is_published = 1'; }
+        if ($publication === 'unpublished') { $where[] = '(p.is_active = 0 OR p.is_published = 0)'; }
+        if ($source === 'supplier') { $where[] = "p.source = 'supplier'"; }
+        if ($source === 'manual') { $where[] = "p.source != 'supplier'"; }
+        $whereClause = implode(' AND ', $where);
+        $countRow = $db->fetch("SELECT COUNT(p.id) AS total FROM products p WHERE {$whereClause}", $params);
+        $total = (int)($countRow['total'] ?? 0);
+        $products = $db->fetchAll(
+            "SELECT p.*, b.name AS brand_name, c.name AS category_name
+             FROM products p LEFT JOIN brands b ON b.id = p.brand_id LEFT JOIN categories c ON c.id = p.category_id
+             WHERE {$whereClause} ORDER BY {$orderBy} {$direction}, p.id DESC LIMIT " . (int)$perPage . ' OFFSET ' . (int)$offset,
+            $params
+        );
 
         $totalPages = max(1, (int)ceil($total / $perPage));
 
         $categories = $db->fetchAll("SELECT id, name FROM categories ORDER BY name ASC");
+        $brands = $db->fetchAll("SELECT id, name FROM brands ORDER BY name ASC");
 
         $content = View::render('admin/products/index', [
             'products' => $products,
             'categories' => $categories,
+            'brands' => $brands,
             'search' => $search,
             'categoryId' => $categoryId,
+            'brandId' => $brandId,
             'stockStatus' => $stockStatus,
             'contentState' => $contentState,
+            'publication' => $publication,
+            'source' => $source,
+            'sort' => $sort,
+            'direction' => strtolower($direction),
             'pagination' => [
                 'page' => $page,
                 'per_page' => $perPage,
@@ -108,6 +96,38 @@ class ProductController
             'page_title' => 'Product Catalog Management',
             'meta_title' => 'Products — Admin Multan Tech Accessories',
         ]));
+    }
+
+    public function bulkUpdate(Request $request): Response
+    {
+        $adminPath = mta_admin_path();
+        $resp = new Response();
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array)$request->post('product_ids', [])), static fn(int $id): bool => $id > 0)));
+        $publish = (string)$request->post('publication', '');
+        if (!$ids || count($ids) > 100 || !in_array($publish, ['published', 'unpublished'], true)) {
+            Session::flash('error', 'Choose up to 100 products and a valid publish action.');
+            return $resp->redirect($adminPath . '/products');
+        }
+        $db = Database::getInstance();
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        try {
+            $db->beginTransaction();
+            $rows = $db->fetchAll("SELECT id, slug FROM products WHERE id IN ({$marks})", $ids);
+            if (count($rows) !== count($ids)) {
+                throw new \RuntimeException('The selected product list changed. Reload and try again.');
+            }
+            $value = $publish === 'published' ? 1 : 0;
+              $db->execute("UPDATE products SET is_published = ?, is_active = CASE WHEN ? = 1 THEN 1 ELSE is_active END, updated_at = CURRENT_TIMESTAMP WHERE id IN ({$marks})", array_merge([$value, $value], $ids));
+              $this->refreshCategoryCounts();
+            $db->commit();
+            foreach ($rows as $row) { $this->invalidateProductPages((string)$row['slug']); }
+            $this->regenerateSitemaps();
+            Session::flash('success', count($rows) . ' products were ' . ($value ? 'published' : 'unpublished') . '.');
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) { $db->rollBack(); }
+            Session::flash('error', $e instanceof \RuntimeException ? $e->getMessage() : 'The selected products could not be updated.');
+        }
+        return $resp->redirect($adminPath . '/products');
     }
 
     public function edit(int $id): Response
@@ -261,6 +281,7 @@ class ProductController
 
             // Replace only this product's gallery records. Original image files are retained.
             $this->saveProductGallery($id, $galleryImages, $primaryImageUrl, $title);
+            $this->refreshCategoryCounts();
             $db->commit();
         } catch (\Throwable $e) {
             if ($db->inTransaction()) {
@@ -272,6 +293,7 @@ class ProductController
         }
 
         $this->invalidateProductPages((string)$product['slug']);
+        $this->regenerateSitemaps();
 
         Session::flash('success', "Product #{$id} updated successfully.");
         return $resp->redirect($adminPath . '/products');
@@ -314,8 +336,10 @@ class ProductController
             "UPDATE products SET price_override = ?, sell_price = ?, pinned = ?, is_active = ?, is_published = ?, updated_at = ? WHERE id = ?",
             [$priceOverride, $sellPrice, $pinned, $isActive, (int)$request->post('is_published', $product['is_published']), date('Y-m-d H:i:s'), $id]
         );
+        $this->refreshCategoryCounts();
 
         $this->invalidateProductPages((string)$product['slug']);
+        $this->regenerateSitemaps();
 
         $returnQuery = trim((string)$request->post('return_query', ''));
         $redirectUrl = $adminPath . '/products';
@@ -354,9 +378,11 @@ class ProductController
                 $action = 'delete_product';
                 $message = "Product '{$product['title']}' was permanently deleted.";
             }
+            $this->refreshCategoryCounts();
             $db->commit();
 
             $this->invalidateProductPages((string)$product['slug']);
+            $this->regenerateSitemaps();
 
             \App\Services\AuditLogger::log($action, 'product', (string)$id, [
                 'has_order_history' => $orderReferences > 0,
@@ -379,6 +405,17 @@ class ProductController
         foreach (['/', '/best-sellers', '/categories', '/brands'] as $path) {
             \App\Core\Cache::forgetPrefix($path);
         }
+    }
+
+    private function refreshCategoryCounts(): void
+    {
+        Database::getInstance()->execute("UPDATE categories SET product_count = (SELECT COUNT(*) FROM products WHERE products.category_id = categories.id AND products.is_active = 1 AND products.is_published = 1)");
+    }
+
+    private function regenerateSitemaps(): void
+    {
+        try { \App\Services\SitemapService::generateAll(); }
+        catch (\Throwable) { error_log('Product sitemap refresh failed; catalog changes were saved.'); }
     }
 
     /** Validate and stage a complete gallery edit. Failed uploads leave the saved gallery untouched. */

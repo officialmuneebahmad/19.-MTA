@@ -194,6 +194,7 @@ $router->get("/{$adminBase}", [AdminDashboardController::class, 'index'], $admin
 
 // Products
 $router->get("/{$adminBase}/products", [AdminProductController::class, 'index'], $adminMw);
+$router->post("/{$adminBase}/products/bulk-update", [AdminProductController::class, 'bulkUpdate'], $adminCsrfMw);
 $router->get("/{$adminBase}/products/{id}/edit", [AdminProductController::class, 'edit'], $adminMw);
 $router->post("/{$adminBase}/products/{id}", [AdminProductController::class, 'update'], $adminCsrfMw);
 $router->post("/{$adminBase}/products/{id}/delete", [AdminProductController::class, 'destroy'], $adminCsrfMw);
@@ -209,10 +210,14 @@ $router->get("/{$adminBase}/categories", [AdminCategoryController::class, 'index
 $router->post("/{$adminBase}/categories", [AdminCategoryController::class, 'store'], $adminCsrfMw);
 $router->get("/{$adminBase}/categories/mappings", [AdminCategoryController::class, 'mappings'], $adminMw);
 $router->post("/{$adminBase}/categories/mappings", [AdminCategoryController::class, 'updateMapping'], $adminCsrfMw);
+$router->post("/{$adminBase}/categories/{id}", [AdminCategoryController::class, 'update'], $adminCsrfMw);
+$router->post("/{$adminBase}/categories/{id}/delete", [AdminCategoryController::class, 'delete'], $adminCsrfMw);
 
 // Brands & Logos Management (Task 3)
 $router->get("/{$adminBase}/brands", [AdminBrandController::class, 'index'], $adminMw);
+$router->post("/{$adminBase}/brands", [AdminBrandController::class, 'store'], $adminCsrfMw);
 $router->post("/{$adminBase}/brands/bulk-upload", [AdminBrandController::class, 'bulkUpload'], $adminCsrfMw);
+$router->post("/{$adminBase}/brands/{id}/delete", [AdminBrandController::class, 'delete'], $adminCsrfMw);
 $router->post("/{$adminBase}/brands/{id}", [AdminBrandController::class, 'update'], $adminCsrfMw);
 
 // Orders

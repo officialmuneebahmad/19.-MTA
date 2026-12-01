@@ -25,6 +25,21 @@ class OrderController
 
         $status = trim((string)$request->get('status', ''));
         $search = trim((string)$request->get('q', ''));
+        $paymentMethod = trim((string)$request->get('payment_method', ''));
+        $dateFrom = trim((string)$request->get('date_from', ''));
+        $dateTo = trim((string)$request->get('date_to', ''));
+        $sort = (string)$request->get('sort', 'newest');
+        $sortColumn = match ($sort) { 'oldest' => 'created_at ASC, id ASC', 'total_high' => 'total DESC, id DESC', 'total_low' => 'total ASC, id DESC', default => 'created_at DESC, id DESC' };
+        $validStatuses = ['pending', 'confirmed', 'dispatched', 'delivered', 'cancelled', 'returned'];
+        if (!in_array($status, $validStatuses, true)) { $status = ''; }
+        $validDate = static function (string $date): bool {
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { return false; }
+            [$year, $month, $day] = array_map('intval', explode('-', $date));
+            return checkdate($month, $day, $year);
+        };
+        if (!$validDate($dateFrom)) { $dateFrom = ''; }
+        if (!$validDate($dateTo)) { $dateTo = ''; }
+        if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) { [$dateFrom, $dateTo] = [$dateTo, $dateFrom]; }
 
         $where = ['1 = 1'];
         $params = [];
@@ -33,6 +48,10 @@ class OrderController
             $where[] = 'status = ?';
             $params[] = $status;
         }
+        if ($paymentMethod !== '' && preg_match('/^[a-z_]{1,30}$/', $paymentMethod)) { $where[] = 'payment_method = ?'; $params[] = $paymentMethod; }
+        else { $paymentMethod = ''; }
+        if ($dateFrom !== '') { $where[] = 'created_at >= ?'; $params[] = $dateFrom . ' 00:00:00'; }
+        if ($dateTo !== '') { $where[] = 'created_at <= ?'; $params[] = $dateTo . ' 23:59:59'; }
 
         if ($search !== '') {
             $where[] = '(order_number LIKE ? OR customer_name LIKE ? OR customer_phone LIKE ?)';
@@ -49,7 +68,7 @@ class OrderController
         $totalPages = max(1, (int)ceil($total / $perPage));
 
         $orders = $db->fetchAll(
-            "SELECT * FROM orders WHERE {$whereClause} ORDER BY id DESC LIMIT " . (int)$perPage . " OFFSET " . (int)$offset,
+            "SELECT * FROM orders WHERE {$whereClause} ORDER BY {$sortColumn} LIMIT " . (int)$perPage . " OFFSET " . (int)$offset,
             $params
         );
 
@@ -57,6 +76,11 @@ class OrderController
             'orders' => $orders,
             'status' => $status,
             'search' => $search,
+            'paymentMethod' => $paymentMethod,
+            'paymentMethods' => $db->fetchAll('SELECT DISTINCT payment_method FROM orders WHERE payment_method IS NOT NULL AND payment_method != ? ORDER BY payment_method', ['']),
+            'dateFrom' => $dateFrom,
+            'dateTo' => $dateTo,
+            'sort' => $sort,
             'archived' => false,
             'pagination' => [
                 'page' => $page,
@@ -264,6 +288,10 @@ class OrderController
         }
 
         $status = trim((string)$request->post('status', $order['status']));
+        if (!in_array($status, ['pending', 'confirmed', 'dispatched', 'delivered', 'cancelled', 'returned'], true)) {
+            Session::flash('error', 'Choose a supported order status.');
+            return $resp->redirect($adminPath . '/orders/' . $id);
+        }
         $courierName = trim((string)$request->post('courier_name', $order['courier_name'] ?? ''));
         $trackingNumber = trim((string)$request->post('tracking_number', $order['tracking_number'] ?? ''));
         $trackingLink = trim((string)$request->post('tracking_link', $order['tracking_link'] ?? ''));

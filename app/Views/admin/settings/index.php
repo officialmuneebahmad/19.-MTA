@@ -6,17 +6,8 @@
 $adminPath = mta_admin_path();
 ?>
 
-<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
-  <div>
-    <h2 style="font-family: var(--font-heading); font-size: 1.35rem; font-weight: 700; color: var(--admin-text);">
-      Store Settings & Global Parameters
-    </h2>
-    <p style="font-size: 0.85rem; color: var(--admin-text-muted);">
-      Configure pricing engine rules, delivery charges, Pakistani social links, and integrations.
-    </p>
-  </div>
-
-  <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
+<section class="module-intro settings-intro"><div><p class="module-eyebrow">STORE CONTROL</p><h1>Settings</h1><p>Pricing, delivery, business contact, payment, and integration settings shared by storefront services.</p></div>
+<div style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
     <button type="button" onclick="window.location.reload();" class="btn btn-secondary btn-sm" title="Refresh Settings Page">
       🔄 Refresh
     </button>
@@ -30,19 +21,20 @@ $adminPath = mta_admin_path();
 
     <form action="<?= e($adminPath) ?>/settings/reprice" method="POST" style="display: inline;">
       <?= mta_csrf_field() ?>
-      <button type="submit" class="btn btn-primary btn-sm" data-confirm="Re-price all 991 products using the current pricing engine formulas?">
+      <button type="submit" class="btn btn-primary btn-sm" data-confirm="Recalculate selling prices for all products using the current pricing settings? Manual price overrides are preserved.">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
         <span>Re-Price All Products</span>
       </button>
     </form>
-  </div>
-</div>
+</div></section>
+
+<nav class="settings-module-nav" aria-label="Settings sections"><a href="#pricing-settings">Pricing</a><a href="#delivery-settings">Delivery</a><a href="#business-settings">Business details</a><a href="#advance-settings">Advance payments</a><a href="#integration-settings">Integrations</a></nav>
 
 <form action="<?= e($adminPath) ?>/settings" method="POST">
   <?= mta_csrf_field() ?>
 
   <!-- 1. Master Pricing Engine Settings (Part A3) -->
-  <div class="admin-panel" style="margin-bottom: 1.75rem; border-left: 4px solid var(--mta-orange);">
+  <div class="admin-panel" id="pricing-settings" style="margin-bottom: 1.75rem; border-left: 4px solid var(--mta-orange);">
     <div class="panel-header">
       <div class="panel-title-wrap">
         <h4 class="panel-title">1. Master Pricing Engine (Single Source of Truth)</h4>
@@ -51,20 +43,20 @@ $adminPath = mta_admin_path();
     </div>
     <div style="padding: 1.5rem;">
       <p style="font-size:0.875rem; color:var(--admin-text-muted); margin-bottom:1.25rem;">
-        All selling prices on product cards, detail pages, cart, checkout, schema JSON-LD, and WhatsApp messages are computed using these exact formula tiers. All prices automatically end in <strong>99</strong> or <strong>999</strong>.
+        Selling prices use these tiers across product pages and checkout. Manual price overrides remain independently controlled.
       </p>
 
       <div class="form-group" style="max-width: 360px; margin-bottom: 1.5rem;">
         <label class="form-label">Tier Threshold (PKR)</label>
         <input type="number" name="pricing_threshold" value="<?= (int)($settings['pricing_threshold'] ?? 2000) ?>" class="form-control" required>
-        <div class="form-help">Split point between Tier 1 and Tier 2 (default 2,000)</div>
+        <div class="form-help">Split point between Tier 1 and Tier 2.</div>
       </div>
 
       <div class="settings-grid-2col">
         <!-- Tier 1 -->
         <div style="background:var(--admin-surface-muted); padding:1.25rem; border-radius:var(--radius-md); border:1px solid var(--admin-card-border);">
           <div style="font-weight:700; color:var(--admin-text); margin-bottom:0.75rem; font-size:0.95rem;">
-            Tier 1: Supplier Price &lt; Threshold (&lt; Rs. 2,000)
+            Tier 1: Supplier Price &lt; Threshold (&lt; Rs. <?= number_format((int)($settings['pricing_threshold'] ?? 2000)) ?>)
           </div>
           <div class="form-group" style="margin-bottom:0.75rem;">
             <label class="form-label">Add Amount (PKR)</label>
@@ -87,7 +79,7 @@ $adminPath = mta_admin_path();
         <!-- Tier 2 -->
         <div style="background:var(--admin-surface-muted); padding:1.25rem; border-radius:var(--radius-md); border:1px solid var(--admin-card-border);">
           <div style="font-weight:700; color:var(--admin-text); margin-bottom:0.75rem; font-size:0.95rem;">
-            Tier 2: Supplier Price &gt;= Threshold (&gt;= Rs. 2,000)
+            Tier 2: Supplier Price &gt;= Threshold (&gt;= Rs. <?= number_format((int)($settings['pricing_threshold'] ?? 2000)) ?>)
           </div>
           <div class="form-group" style="margin-bottom:0.75rem;">
             <label class="form-label">Add Amount (PKR)</label>
@@ -111,7 +103,7 @@ $adminPath = mta_admin_path();
   </div>
 
   <!-- 2. Delivery Charges & Thresholds -->
-  <div class="admin-panel" style="margin-bottom: 1.75rem;">
+  <div class="admin-panel" id="delivery-settings" style="margin-bottom: 1.75rem;">
     <div class="panel-header">
       <div class="panel-title-wrap">
         <h4 class="panel-title">2. Delivery Charges & City Rules</h4>
@@ -141,7 +133,7 @@ $adminPath = mta_admin_path();
   </div>
 
   <!-- 3. Business Identity, Contacts & Pakistani Social Profiles -->
-  <div class="admin-panel" style="margin-bottom: 1.75rem;">
+  <div class="admin-panel" id="business-settings" style="margin-bottom: 1.75rem;">
     <div class="panel-header">
       <div class="panel-title-wrap">
         <h4 class="panel-title">3. Business Identity & Pakistani Social Profiles</h4>
@@ -201,7 +193,7 @@ $adminPath = mta_admin_path();
   </div>
 
   <!-- 4. Advance Payment Rules -->
-  <div class="admin-panel" style="margin-bottom: 1.75rem;">
+  <div class="admin-panel" id="advance-settings" style="margin-bottom: 1.75rem;">
     <div class="panel-header">
       <div class="panel-title-wrap">
         <h4 class="panel-title">4. Advance Payment Rules (COD Risk Reduction)</h4>
@@ -226,7 +218,7 @@ $adminPath = mta_admin_path();
   </div>
 
   <!-- 5. Integrations & SMTP -->
-  <div class="admin-panel" style="margin-bottom: 1.75rem;">
+  <div class="admin-panel" id="integration-settings" style="margin-bottom: 1.75rem;">
     <div class="panel-header">
       <div class="panel-title-wrap">
         <h4 class="panel-title">5. Analytics, Google AdSense & SMTP Configuration</h4>

@@ -23,17 +23,21 @@ class SyncController
 
         // 1. Last Sync
         $lastSync = $db->fetch("SELECT * FROM sync_runs ORDER BY id DESC LIMIT 1");
+        $lastSuccessful = $db->fetch("SELECT * FROM sync_runs WHERE status = 'success' ORDER BY id DESC LIMIT 1");
 
         // 2. Recent 15 Runs
         $runs = $db->fetchAll("SELECT * FROM sync_runs ORDER BY id DESC LIMIT 15");
 
         // 3. Current Catalog count
         $catalogCount = (int)$db->fetchColumn("SELECT COUNT(*) FROM products");
+        $credentialsConfigured = trim((string)(function_exists('mta_config') ? mta_config('supplier.token', '') : '')) !== '';
 
         $content = View::render('admin/sync/index', [
             'lastSync' => $lastSync,
+            'lastSuccessful' => $lastSuccessful,
             'runs' => $runs,
             'catalogCount' => $catalogCount,
+            'credentialsConfigured' => $credentialsConfigured,
             'connectionTest' => (string)($_GET['connection_test'] ?? ''),
         ]);
 
@@ -76,44 +80,8 @@ class SyncController
 
     public function purgeAndSync(): Response
     {
-        $adminPath = mta_admin_path();
-        $resp = new Response();
-        @set_time_limit(300);
-        @ini_set('memory_limit', '512M');
-
-        try {
-            $db = Database::getInstance();
-
-            // 1. Wipe all existing products to purge any dummy/stale items
-            $db->execute("DELETE FROM products");
-            if ($db->getDriver() === 'sqlite') {
-                try { $db->execute("DELETE FROM sqlite_sequence WHERE name='products'"); } catch (\Throwable) {}
-            }
-            try { $db->execute("UPDATE categories SET product_count = 0"); } catch (\Throwable) {}
-
-            // Flush cache immediately
-            \App\Core\Cache::flush();
-
-            // 2. Fetch fresh live feed strictly from Computer Zone API
-            $syncService = new SupplierSyncService();
-            $result = $syncService->run();
-
-            if ($result['status'] === 'success') {
-                $db->execute("UPDATE products SET is_active = 1, is_published = 1 WHERE is_active = 1");
-                $syncService->boostConsumerPopularity();
-                \App\Core\Cache::flush();
-                Session::flash(
-                    'success',
-                    "Success! All dummy products removed. {$result['feed_count']} genuine Computer Zone products imported directly from the live API! Storefront cache cleared."
-                );
-            } else {
-                Session::flash('error', "Database cleared, but live Computer Zone sync returned: " . ($result['error_message'] ?? 'Unknown error'));
-            }
-        } catch (\Throwable $e) {
-            Session::flash('error', 'Purge and sync exception: ' . $e->getMessage());
-        }
-
-        return $resp->redirect($adminPath . '/sync');
+        Session::flash('error', 'Catalog purge is disabled. Supplier sync updates matched records and preserves your catalog history.');
+        return (new Response())->redirect(mta_admin_path('sync'));
     }
 
     public function seedFallback(): Response
@@ -129,6 +97,13 @@ class SyncController
         // Extend execution time for synchronous import pass
         @set_time_limit(180);
 
+        $lockPath = MTA_STORAGE . '/sync.lock';
+        $lock = @fopen($lockPath, 'c+');
+        if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
+            if (is_resource($lock)) { fclose($lock); }
+            Session::flash('error', 'A scheduled or manual supplier sync is already running.');
+            return $resp->redirect($adminPath . '/sync');
+        }
         try {
             $syncService = new SupplierSyncService();
             $result = $syncService->run();
@@ -147,7 +122,11 @@ class SyncController
                 Session::flash('error', "Sync aborted or encountered an error: " . $err);
             }
         } catch (\Throwable $e) {
-            Session::flash('error', 'Supplier sync exception: ' . $e->getMessage());
+            error_log('Admin supplier sync failed; details suppressed.');
+            Session::flash('error', 'Supplier sync failed. Check the redacted server log.');
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
         }
 
         return $resp->redirect($adminPath . '/sync');

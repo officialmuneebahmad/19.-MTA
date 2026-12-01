@@ -23,8 +23,9 @@ class DashboardService
         $productStats = $db->fetch(
             "SELECT 
                 COUNT(*) as total_catalog,
-                SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END) as in_stock,
-                SUM(CASE WHEN status IN (2, 3) THEN 1 ELSE 0 END) as out_of_stock,
+                  SUM(CASE WHEN source = 'supplier' AND stock_status = 'in_stock' THEN 1 ELSE 0 END) as in_stock,
+                  SUM(CASE WHEN source = 'supplier' AND stock_status = 'out_of_stock' THEN 1 ELSE 0 END) as out_of_stock,
+                  SUM(CASE WHEN source = 'supplier' AND stock_status = 'coming_soon' THEN 1 ELSE 0 END) as coming_soon,
                 SUM(CASE WHEN is_published = 1 AND is_active = 1 THEN 1 ELSE 0 END) as live_published,
                 SUM(CASE WHEN source = 'manual' THEN 1 ELSE 0 END) as source_manual,
                 SUM(CASE WHEN source = 'supplier' THEN 1 ELSE 0 END) as source_supplier,
@@ -49,30 +50,24 @@ class DashboardService
         // 2. Last Sync Run Telemetry
         $lastSync = $db->fetch("SELECT * FROM sync_runs ORDER BY id DESC LIMIT 1");
         
-        // Feed total count (if 0 or absent, defaults to total catalog 991)
-        $feedTotal = (int)($lastSync['feed_count'] ?? $totalCatalog);
-        if ($feedTotal <= 0) {
-            $feedTotal = $totalCatalog;
-        }
+          // A missing run is unknown; never substitute a hard-coded or inferred feed size.
+          $feedTotal = $lastSync ? (int)($lastSync['feed_count'] ?? 0) : 0;
 
         $skippedCount = (int)($lastSync['skipped_invalid'] ?? 0);
-        $importedCount = $totalCatalog; // All valid products currently in catalog
-
-        // If feed reported total items, ensure formula holds: Feed = Imported + Skipped
-        if ($feedTotal < $importedCount) {
-            $feedTotal = $importedCount + $skippedCount;
-        }
+          $importedCount = $sourceSupplier;
 
         // Check if there is a real discrepancy
-        $hasDiscrepancy = ($feedTotal !== ($importedCount + $skippedCount));
+          $hasDiscrepancy = $lastSync !== null && ($feedTotal !== ($importedCount + $skippedCount));
 
         // Sync freshness calculation
         $lastSyncTime = !empty($lastSync['finished_at']) ? strtotime($lastSync['finished_at']) : 0;
         $syncAgeHours = $lastSyncTime > 0 ? round((time() - $lastSyncTime) / 3600, 1) : 999;
         
-        $syncHealth = 'healthy';
-        $syncBadgeText = 'Cron Healthy (< 2h)';
-        if ($syncAgeHours > 6) {
+          $syncHealth = $lastSync ? 'healthy' : 'unknown';
+          $syncBadgeText = $lastSync ? 'Recent sync' : 'No sync recorded';
+          if (!$lastSync) {
+              $syncHealth = 'unknown';
+          } elseif ($syncAgeHours > 6) {
             $syncHealth = 'stale';
             $syncBadgeText = 'Stale Sync (> 6h old)';
         } elseif ($syncAgeHours > 2) {
@@ -86,7 +81,7 @@ class DashboardService
             'skipped_total' => $skippedCount,
             'in_stock' => $inStock,
             'out_of_stock' => $outOfStock,
-            'coming_soon' => 0,
+              'coming_soon' => (int)($productStats['coming_soon'] ?? 0),
             'live_published' => $livePublished,
             'source_manual' => $sourceManual,
             'source_supplier' => $sourceSupplier,

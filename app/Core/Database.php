@@ -178,6 +178,11 @@ class Database
                     }
                 }
 
+                $postCols = array_column($this->pdo->query("PRAGMA table_info(posts)")->fetchAll(PDO::FETCH_ASSOC), 'name');
+                if (!empty($postCols) && !in_array('featured_image_alt', $postCols, true)) {
+                    $this->pdo->exec('ALTER TABLE posts ADD COLUMN featured_image_alt TEXT NULL;');
+                }
+
                 // WhatsApp Inquiries Table
                 $this->pdo->exec("CREATE TABLE IF NOT EXISTS whatsapp_inquiries (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -265,6 +270,11 @@ class Database
                     $this->pdo->exec("ALTER TABLE users ADD COLUMN failed_logins INT NOT NULL DEFAULT 0;");
                     $this->pdo->exec("ALTER TABLE users ADD COLUMN locked_until DATETIME NULL;");
                     $this->pdo->exec("ALTER TABLE users ADD COLUMN last_reauth_at DATETIME NULL;");
+                }
+
+                $chkArticleAlt = $this->pdo->query("SHOW COLUMNS FROM posts LIKE 'featured_image_alt'")->fetch();
+                if (!$chkArticleAlt) {
+                    $this->pdo->exec('ALTER TABLE posts ADD COLUMN featured_image_alt VARCHAR(255) NULL;');
                 }
 
                 // WhatsApp Inquiries Table

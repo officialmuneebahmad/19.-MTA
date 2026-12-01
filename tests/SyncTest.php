@@ -169,6 +169,8 @@ class SyncTest
 
         $this->assertEquals('success', $stats['status'], "Sync status success");
         $this->assertEquals(2, $stats['skipped_invalid'], "Skipped exactly 2 invalid products");
+        $details = json_decode((string)$this->db->fetchColumn('SELECT log_details FROM sync_runs ORDER BY id DESC LIMIT 1'), true);
+        $this->assertEquals(2, count($details ?? []), "Recorded two safe invalid-row explanations");
 
         echo "   -> PASS: Invalid rows skipped and recorded in sync run stats.\n\n";
     }

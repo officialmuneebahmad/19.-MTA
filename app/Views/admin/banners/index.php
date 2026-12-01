@@ -1,48 +1,22 @@
 <?php $adminPath = mta_admin_path(); ?>
-<div class="admin-grid-2col">
-  <div class="admin-card">
-    <div class="admin-card-header"><div class="admin-card-title">Homepage Carousel Slides</div></div>
-    <?php if (empty($banners)): ?>
-      <p>No banners configured. Add a banner to display a homepage carousel.</p>
-    <?php endif; ?>
+<section class="module-intro"><div><p class="module-eyebrow">Storefront content</p><h1>Homepage banners</h1><p>Manage the carousel shown on the public home page. Schedule dates use server local time.</p></div><span class="module-count"><?= count($banners) ?> slides</span></section>
+<div class="module-split banner-management">
+  <section class="module-card"><div class="module-card-heading"><div><h2>Carousel order</h2><p>Lower sort numbers appear first. Preview reflects the desktop image.</p></div></div>
+    <?php if (!$banners): ?><div class="module-empty">No banners yet. Create a slide to add it to the homepage carousel.</div><?php endif; ?>
     <?php foreach ($banners as $banner): ?>
-      <form action="<?= e($adminPath) ?>/banners/<?= (int)$banner['id'] ?>" method="POST" enctype="multipart/form-data" class="admin-panel-card" style="margin:1rem 0;">
-        <?= mta_csrf_field() ?>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
-          <div class="form-group"><label>Title</label><input name="title" maxlength="255" required class="form-control" value="<?= e($banner['title']) ?>"></div>
-          <div class="form-group"><label>Button text</label><input name="button_text" maxlength="100" class="form-control" value="<?= e($banner['button_text'] ?? '') ?>"></div>
-          <div class="form-group"><label>Description</label><textarea name="subtitle" maxlength="255" rows="2" class="form-control"><?= e($banner['subtitle'] ?? '') ?></textarea></div>
-          <div class="form-group"><label>Destination URL</label><input name="link_url" maxlength="500" class="form-control" value="<?= e($banner['link_url'] ?? '') ?>"></div>
-          <div class="form-group"><label>Desktop image URL/path</label><input name="desktop_image" maxlength="500" required class="form-control" value="<?= e($banner['desktop_image']) ?>"><input type="file" name="desktop_image_upload" accept="image/jpeg,image/png,image/webp" class="form-control" aria-label="Upload desktop banner"></div>
-          <div class="form-group"><label>Mobile image URL/path</label><input name="mobile_image" maxlength="500" class="form-control" value="<?= e($banner['mobile_image'] ?? '') ?>"><input type="file" name="mobile_image_upload" accept="image/jpeg,image/png,image/webp" class="form-control" aria-label="Upload mobile banner"><label><input type="checkbox" name="remove_mobile_image" value="1"> Remove mobile image</label></div>
-          <div class="form-group"><label>Alt text</label><input name="alt_text" maxlength="255" class="form-control" value="<?= e($banner['alt_text'] ?? '') ?>"></div>
-          <div class="form-group"><label>Sort order</label><input name="sort_order" type="number" class="form-control" value="<?= (int)$banner['sort_order'] ?>"></div>
-          <div class="form-group"><label>Start date</label><input name="start_date" type="datetime-local" class="form-control" value="<?= !empty($banner['start_date']) ? e(date('Y-m-d\TH:i', strtotime($banner['start_date']))) : '' ?>"></div>
-          <div class="form-group"><label>End date</label><input name="end_date" type="datetime-local" class="form-control" value="<?= !empty($banner['end_date']) ? e(date('Y-m-d\TH:i', strtotime($banner['end_date']))) : '' ?>"></div>
-        </div>
-        <label style="display:block;margin:0.75rem 0;"><input type="checkbox" name="is_active" value="1" <?= !empty($banner['is_active']) ? 'checked' : '' ?>> Active</label>
-        <button type="submit" class="btn btn-primary">Save banner</button>
-        <button type="submit" formaction="<?= e($adminPath) ?>/banners/<?= (int)$banner['id'] ?>/delete" formmethod="POST" class="btn btn-danger" onclick="return confirm('Delete this banner?')">Delete</button>
-      </form>
+      <article class="banner-editor-card">
+        <div class="banner-preview"><?php if (!empty($banner['desktop_image'])): ?><img src="<?= e($banner['desktop_image']) ?>" alt="<?= e($banner['alt_text'] ?? '') ?>" loading="lazy"><?php endif; ?><span class="banner-order">#<?= (int)$banner['sort_order'] ?></span><span class="badge <?= !empty($banner['is_active']) ? 'badge-success' : 'badge-neutral' ?>"><?= !empty($banner['is_active']) ? 'Active' : 'Paused' ?></span></div>
+        <form action="<?= e($adminPath) ?>/banners/<?= (int)$banner['id'] ?>" method="POST" enctype="multipart/form-data" class="banner-editor-form">
+          <?= mta_csrf_field() ?><input type="hidden" name="desktop_image" value="<?= e($banner['desktop_image']) ?>"><input type="hidden" name="mobile_image" value="<?= e($banner['mobile_image'] ?? '') ?>">
+          <div class="module-form-grid"><label>Title<input name="title" maxlength="255" required value="<?= e($banner['title']) ?>"></label><label>Button text<input name="button_text" maxlength="100" value="<?= e($banner['button_text'] ?? '') ?>"></label><label class="wide-field">Description<textarea name="subtitle" maxlength="255" rows="2"><?= e($banner['subtitle'] ?? '') ?></textarea></label><label class="wide-field">Destination URL<input name="link_url" maxlength="500" value="<?= e($banner['link_url'] ?? '') ?>"></label><label>Desktop image<input type="file" name="desktop_image_upload" accept="image/jpeg,image/png,image/webp"></label><label>Mobile image<input type="file" name="mobile_image_upload" accept="image/jpeg,image/png,image/webp"><small>Optional; desktop image is used when blank.</small><span><input type="checkbox" name="remove_mobile_image" value="1"> Remove mobile image</span></label><label>Alt text<input name="alt_text" maxlength="255" value="<?= e($banner['alt_text'] ?? '') ?>"></label><label>Sort position<input name="sort_order" type="number" value="<?= (int)$banner['sort_order'] ?>"></label><label>Starts<input name="start_date" type="datetime-local" value="<?= !empty($banner['start_date']) ? e(date('Y-m-d\TH:i', strtotime($banner['start_date']))) : '' ?>"></label><label>Ends<input name="end_date" type="datetime-local" value="<?= !empty($banner['end_date']) ? e(date('Y-m-d\TH:i', strtotime($banner['end_date']))) : '' ?>"></label></div>
+          <div class="module-form-actions"><label class="check-label"><input type="checkbox" name="is_active" value="1" <?= !empty($banner['is_active']) ? 'checked' : '' ?>> Show when within schedule</label><button class="btn btn-primary" type="submit">Save slide</button><button class="btn btn-danger" type="submit" formaction="<?= e($adminPath) ?>/banners/<?= (int)$banner['id'] ?>/delete" onclick="return confirm('Delete this homepage banner?')">Delete</button></div>
+        </form>
+      </article>
     <?php endforeach; ?>
-  </div>
-
-  <div class="admin-card">
-    <div class="admin-card-header"><div class="admin-card-title">Add Carousel Slide</div></div>
-    <form action="<?= e($adminPath) ?>/banners" method="POST" enctype="multipart/form-data">
-      <?= mta_csrf_field() ?>
-      <div class="form-group"><label>Title *</label><input name="title" maxlength="255" required class="form-control"></div>
-      <div class="form-group"><label>Description</label><textarea name="subtitle" maxlength="255" rows="2" class="form-control"></textarea></div>
-      <div class="form-group"><label>Destination URL</label><input name="link_url" maxlength="500" value="/categories" class="form-control"></div>
-      <div class="form-group"><label>Button text</label><input name="button_text" maxlength="100" class="form-control"></div>
-      <div class="form-group"><label>Desktop image URL/path *</label><input name="desktop_image" maxlength="500" class="form-control"><input type="file" name="desktop_image_upload" accept="image/jpeg,image/png,image/webp" class="form-control" aria-label="Upload desktop banner"></div>
-      <div class="form-group"><label>Mobile image URL/path</label><input name="mobile_image" maxlength="500" class="form-control"><input type="file" name="mobile_image_upload" accept="image/jpeg,image/png,image/webp" class="form-control" aria-label="Upload mobile banner"></div>
-      <div class="form-group"><label>Alt text</label><input name="alt_text" maxlength="255" class="form-control"></div>
-      <div class="form-group"><label>Sort order (0 = first)</label><input type="number" name="sort_order" value="0" class="form-control"></div>
-      <div class="form-group"><label>Start date</label><input type="datetime-local" name="start_date" class="form-control"></div>
-      <div class="form-group"><label>End date</label><input type="datetime-local" name="end_date" class="form-control"></div>
-      <label style="display:block;margin:0.75rem 0;"><input type="checkbox" name="is_active" value="1" checked> Active</label>
-      <button type="submit" class="btn btn-primary" style="width:100%;">Save carousel slide</button>
+  </section>
+  <aside class="module-card banner-create"><div class="module-card-heading"><div><h2>Add a slide</h2><p>Images are validated and processed by the existing upload handler.</p></div></div>
+    <form action="<?= e($adminPath) ?>/banners" method="POST" enctype="multipart/form-data" class="module-form-grid">
+      <?= mta_csrf_field() ?><label class="wide-field">Title<input name="title" maxlength="255" required></label><label class="wide-field">Description<textarea name="subtitle" maxlength="255" rows="3"></textarea></label><label class="wide-field">Destination URL<input name="link_url" maxlength="500" value="/categories"></label><label>Button text<input name="button_text" maxlength="100"></label><label>Alt text<input name="alt_text" maxlength="255"></label><label class="wide-field">Desktop image URL/path<input name="desktop_image" maxlength="500"><small>Or upload a JPEG, PNG, or WebP image.</small><input type="file" name="desktop_image_upload" accept="image/jpeg,image/png,image/webp"></label><label class="wide-field">Mobile image URL/path<input name="mobile_image" maxlength="500"><input type="file" name="mobile_image_upload" accept="image/jpeg,image/png,image/webp"></label><label>Sort position<input type="number" name="sort_order" value="0"></label><label>Starts<input type="datetime-local" name="start_date"></label><label>Ends<input type="datetime-local" name="end_date"></label><label class="check-label wide-field"><input type="checkbox" name="is_active" value="1" checked> Active during schedule</label><button class="btn btn-primary wide-field" type="submit">Create slide</button>
     </form>
-  </div>
+  </aside>
 </div>

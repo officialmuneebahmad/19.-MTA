@@ -21,14 +21,13 @@ class BrandController
     {
         $db = Database::getInstance();
 
-        // All brands with active product counts
+        // Show inactive records too so an administrator can restore public visibility.
         $brands = $db->fetchAll(
             "SELECT b.*, COUNT(p.id) AS product_count
              FROM brands b
-             LEFT JOIN products p ON p.brand_id = b.id AND p.is_active = 1
-             WHERE b.is_active = 1
+             LEFT JOIN products p ON p.brand_id = b.id
              GROUP BY b.id
-             ORDER BY b.is_featured DESC, b.featured_sort ASC, product_count DESC, b.name ASC"
+             ORDER BY b.is_active DESC, b.is_featured DESC, b.featured_sort ASC, product_count DESC, b.name ASC"
         );
 
         // Missing logo report (brands with at least 1 product but no logo_path)
@@ -49,6 +48,20 @@ class BrandController
         ]));
     }
 
+    public function store(Request $request): Response
+    {
+        $resp = new Response(); $name = trim((string)$request->post('name', ''));
+        $slug = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '-', $name), '-'));
+        if ($name === '' || $slug === '' || strlen($name) > 160) { Session::flash('error', 'Enter a valid brand name.'); return $resp->redirect(mta_admin_path('brands')); }
+        try {
+            Database::getInstance()->execute('INSERT INTO brands (name, slug, logo_alt, is_active, created_at, updated_at) VALUES (?, ?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)', [$name, $slug, $name . ' logo']);
+            Cache::forgetPrefix('/brands'); Cache::forgetPath('/');
+            $this->regenerateSitemaps();
+            Session::flash('success', 'Brand created and added to the storefront directory.');
+        } catch (\Throwable) { Session::flash('error', 'Could not create this brand. The name may already be in use.'); }
+        return $resp->redirect(mta_admin_path('brands'));
+    }
+
     public function update(string $id, Request $request): Response
     {
         $adminPath = mta_admin_path();
@@ -61,9 +74,14 @@ class BrandController
             return $resp->redirect($adminPath . '/brands');
         }
 
-        $isFeatured = (int)$request->post('is_featured', 0);
+        $name = trim((string)$request->post('name', $brand['name']));
+        $slug = strtolower(trim((string)preg_replace('/[^a-z0-9-]+/i', '-', (string)$request->post('slug', $brand['slug'])), '-'));
+        if ($name === '' || $slug === '' || strlen($slug) > 160) { Session::flash('error', 'Brand name and URL key are required.'); return $resp->redirect($adminPath . '/brands'); }
+        $slugOwner = $db->fetch('SELECT id FROM brands WHERE slug = ? AND id != ? LIMIT 1', [$slug, $brand['id']]);
+        if ($slugOwner) { Session::flash('error', 'That brand URL key is already in use.'); return $resp->redirect($adminPath . '/brands'); }
+        $isFeatured = $request->post('is_featured') === '1' ? 1 : 0;
         $featuredSort = (int)$request->post('featured_sort', 0);
-        $logoAlt = trim((string)$request->post('logo_alt', '')) ?: ($brand['name'] . ' logo');
+        $logoAlt = trim((string)$request->post('logo_alt', '')) ?: ($name . ' logo');
 
         $logoPath = $brand['logo_path'];
         $uploadDir = MTA_ROOT . '/assets/images/brands';
@@ -75,8 +93,6 @@ class BrandController
         if (!empty($_FILES['logo']['tmp_name']) && is_uploaded_file($_FILES['logo']['tmp_name'])) {
             $file = $_FILES['logo'];
             $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-            $slug = $brand['slug'];
-
             if (!in_array($ext, ['svg', 'png', 'webp', 'jpg', 'jpeg'], true)) {
                 Session::flash('error', 'Invalid file type. Only SVG, PNG, WebP, and JPEG logos are permitted.');
                 return $resp->redirect($adminPath . '/brands');
@@ -105,14 +121,44 @@ class BrandController
 
         $db->execute(
             "UPDATE brands 
-             SET is_featured = ?, featured_sort = ?, logo_alt = ?, logo_path = ?, updated_at = CURRENT_TIMESTAMP
+             SET name = ?, slug = ?, intro_html = ?, meta_title = ?, meta_description = ?, target_keyword = ?, is_active = ?, is_featured = ?, featured_sort = ?, logo_alt = ?, logo_path = ?, updated_at = CURRENT_TIMESTAMP
              WHERE id = ?",
-            [$isFeatured, $featuredSort, $logoAlt, $logoPath, $brand['id']]
+            [$name, $slug, \App\Core\Security::sanitizeHtml((string)$request->post('intro_html', $brand['intro_html'] ?? '')) ?: null,
+                trim((string)$request->post('meta_title', $brand['meta_title'] ?? '')) ?: null,
+                trim((string)$request->post('meta_description', $brand['meta_description'] ?? '')) ?: null,
+                trim((string)$request->post('target_keyword', $brand['target_keyword'] ?? '')) ?: null,
+                $request->post('is_active') === '1' ? 1 : 0, $isFeatured, $featuredSort, $logoAlt, $logoPath, $brand['id']]
         );
 
-        Cache::flush();
-        Session::flash('success', "Brand '{$brand['name']}' updated successfully.");
+        if ($slug !== $brand['slug']) {
+            $sourceUrl = '/brands/' . $brand['slug'];
+            $existingRedirect = $db->fetch('SELECT id FROM redirects WHERE source_url = ? LIMIT 1', [$sourceUrl]);
+            if ($existingRedirect) { $db->execute('UPDATE redirects SET target_url = ?, status_code = 301 WHERE id = ?', ['/brands/' . $slug, $existingRedirect['id']]); }
+            else { $db->execute('INSERT INTO redirects (source_url, target_url, status_code, created_at) VALUES (?, ?, 301, CURRENT_TIMESTAMP)', [$sourceUrl, '/brands/' . $slug]); }
+            Cache::forgetPath('/brands/' . $brand['slug']);
+        }
+        Cache::forgetPrefix('/brands'); Cache::forgetPath('/');
+        $this->regenerateSitemaps();
+        Session::flash('success', "Brand '{$name}' updated.");
         return $resp->redirect($adminPath . '/brands');
+    }
+
+    public function delete(int $id): Response
+    {
+        $resp = new Response(); $db = Database::getInstance();
+        $brand = $db->fetch('SELECT id, name, slug FROM brands WHERE id = ? LIMIT 1', [$id]);
+        if (!$brand) { Session::flash('error', 'Brand not found.'); return $resp->redirect(mta_admin_path('brands')); }
+        $linked = (int)$db->fetchColumn('SELECT COUNT(*) FROM products WHERE brand_id = ?', [$id]);
+        if ($linked > 0) { Session::flash('error', "Brand retained because {$linked} products reference it. Deactivate it to hide it from public navigation."); return $resp->redirect(mta_admin_path('brands')); }
+        $db->execute('DELETE FROM brands WHERE id = ?', [$id]);
+        $source = '/brands/' . $brand['slug'];
+        $existing = $db->fetch('SELECT id FROM redirects WHERE source_url = ? LIMIT 1', [$source]);
+        if ($existing) { $db->execute('UPDATE redirects SET target_url = ?, status_code = 301 WHERE id = ?', ['/brands', $existing['id']]); }
+        else { $db->execute('INSERT INTO redirects (source_url, target_url, status_code, created_at) VALUES (?, ?, 301, CURRENT_TIMESTAMP)', [$source, '/brands']); }
+        Cache::forgetPath($source); Cache::forgetPrefix('/brands'); Cache::forgetPath('/');
+        $this->regenerateSitemaps();
+        Session::flash('success', 'Unused brand deleted. Its former URL redirects to the brand directory.');
+        return $resp->redirect(mta_admin_path('brands'));
     }
 
     public function bulkUpload(Request $request): Response
@@ -215,6 +261,12 @@ class BrandController
         $svg = preg_replace('/href\s*=\s*["\']\s*javascript:[^"\']*["\']/i', 'href="#"', $svg) ?? $svg;
 
         return trim($svg);
+    }
+
+    private function regenerateSitemaps(): void
+    {
+        try { \App\Services\SitemapService::generateAll(); }
+        catch (\Throwable) { error_log('Brand sitemap refresh failed; brand changes were saved.'); }
     }
 
     /**

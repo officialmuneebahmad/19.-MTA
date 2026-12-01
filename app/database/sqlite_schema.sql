@@ -183,6 +183,7 @@ CREATE TABLE IF NOT EXISTS posts (
   title TEXT NOT NULL,
   author_id INTEGER NULL,
   featured_image TEXT NULL,
+  featured_image_alt TEXT NULL,
   excerpt TEXT NULL,
   content_html TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'draft_needs_owner_review',

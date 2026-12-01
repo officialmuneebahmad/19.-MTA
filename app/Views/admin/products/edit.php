@@ -181,7 +181,7 @@ if (empty($initialImages) && !empty($existingPrimary)) {
   <div class="admin-card-header" style="display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
     <div>
       <div class="admin-card-title" style="font-size: 1.25rem; font-weight: 800; letter-spacing: -0.01em;">
-        Edit Product #<?= (int)$product['id'] ?>
+        Product editor · #<?= (int)$product['id'] ?>
       </div>
       <div style="font-size: 0.85rem; color: var(--admin-text-muted); margin-top: 0.2rem;">
         SKU: <strong style="color: var(--admin-text);"><?= e($product['sku']) ?></strong> &bull; Status: <span style="text-transform: capitalize; color: var(--status-green-text);"><?= str_replace('_', ' ', e($product['stock_status'])) ?></span>
@@ -212,12 +212,15 @@ if (empty($initialImages) && !empty($existingPrimary)) {
       
       <!-- Left Column: Core Fields & Cloudinary Media -->
       <div>
+
+        <div class="module-section-heading"><div><h3>Basic information</h3><p>Customer-facing product name and catalog placement.</p></div></div>
         
         <div class="form-group">
           <label for="title">Product Title *</label>
           <input type="text" id="title" name="title" required value="<?= e($product['title']) ?>" class="form-control" style="font-weight: 600;">
         </div>
 
+        <div class="module-section-heading"><div><h3>Category and brand</h3><p>These assignments drive public browsing and breadcrumbs.</p></div></div>
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
           <div class="form-group">
             <label for="category_id">Site Category</label>
@@ -244,15 +247,15 @@ if (empty($initialImages) && !empty($existingPrimary)) {
           </div>
         </div>
 
-        <!-- Cloudinary Product Images Section (Requested Feature) -->
+        <!-- Existing validated product gallery workflow -->
         <div class="admin-panel-card" style="margin-top: 0.5rem; margin-bottom: 1.5rem; border: 2px solid var(--admin-card-border);">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; flex-wrap: wrap; gap: 0.5rem;">
             <div>
-              <h3 style="font-size: 1.05rem; font-weight: 800; margin: 0; color: var(--admin-text);">Cloudinary Product Images</h3>
+              <h3 style="font-size: 1.05rem; font-weight: 800; margin: 0; color: var(--admin-text);">Product image gallery</h3>
               <div style="font-size: 0.775rem; color: var(--admin-text-muted); margin-top: 0.2rem;">Use genuine images for this exact product. Add secure image URLs or upload multiple JPEG, PNG, or WebP files.</div>
             </div>
             <span style="font-size: 0.75rem; background: var(--status-sky-bg, rgba(14, 165, 233, 0.15)); color: var(--status-sky-text, #0EA5E9); padding: 0.25rem 0.6rem; border-radius: 999px; font-weight: 700;">
-              Cloudinary Media
+              Up to 12 images
             </span>
           </div>
 
@@ -314,6 +317,12 @@ if (empty($initialImages) && !empty($existingPrimary)) {
             <label>Supplier Cost Price</label>
             <input type="text" disabled value="<?= mta_money($product['supplier_price']) ?>" class="form-control">
             <div class="form-help">Read-only cost from Computer Zone feed. Never shown to visitors.</div>
+          </div>
+
+          <div class="form-group">
+            <label>Supplier record</label>
+            <div class="form-control" aria-readonly="true">Product ID: <?= e($product['supplier_id'] ?? 'Store-managed') ?><br>SKU: <?= e($product['sku'] ?? 'Not assigned') ?></div>
+            <div class="form-help">Supplier identifiers and cost are separate from your selling price.</div>
           </div>
 
           <div class="form-group">

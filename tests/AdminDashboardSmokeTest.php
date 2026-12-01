@@ -63,8 +63,8 @@ assert_test(
     "Got: " . $recon['imported_total']
 );
 assert_test(
-    ($recon['in_stock'] + $recon['out_of_stock']) === $recon['imported_total'],
-    "Catalog Health: In-stock (" . $recon['in_stock'] . ") + Out-of-stock (" . $recon['out_of_stock'] . ") = " . $recon['imported_total']
+    ($recon['in_stock'] + $recon['out_of_stock'] + $recon['coming_soon']) === $recon['imported_total'],
+    "Catalog Health: In-stock (" . $recon['in_stock'] . ") + Out-of-stock (" . $recon['out_of_stock'] . ") + Coming-soon (" . $recon['coming_soon'] . ") = " . $recon['imported_total']
 );
 assert_test(
     $recon['has_discrepancy'] === false,
@@ -160,8 +160,8 @@ assert_test(
     "CSS Rule: .dashboard-orders-table defined for optimal 6-column width"
 );
 assert_test(
-    str_contains($html, 'sidebar-signout-spacer'),
-    "Admin UI: Sidebar footer includes .sidebar-signout-spacer for mobile OS bar clearance"
+    str_contains($html, 'sidebar-footer') && str_contains($html, '/mta-control-9872/logout'),
+    "Admin UI: New sidebar keeps the authenticated account and CSRF-protected sign-out"
 );
 assert_test(
     str_contains($cssContent, '.sidebar-signout-spacer'),

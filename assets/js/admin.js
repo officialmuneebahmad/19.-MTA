@@ -193,7 +193,11 @@
     const toast = document.createElement('div');
     toast.className = `admin-toast admin-toast-${type}`;
     toast.setAttribute('role', 'alert');
-    toast.innerHTML = `<span style="font-weight:600;font-size:0.875rem;">${message}</span>`;
+    const copy = document.createElement('span');
+    copy.style.fontWeight = '600';
+    copy.style.fontSize = '0.875rem';
+    copy.textContent = String(message);
+    toast.appendChild(copy);
 
     container.appendChild(toast);
     setTimeout(() => {

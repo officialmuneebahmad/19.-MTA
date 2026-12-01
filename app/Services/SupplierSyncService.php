@@ -69,6 +69,7 @@ class SupplierSyncService
             'updated_count' => 0,
             'unchanged_count' => 0,
             'skipped_invalid' => 0,
+            'skipped_samples' => [],
             'skipped_non_authentic' => 0,
             'deactivated_count' => 0,
             'error_message' => null,
@@ -106,13 +107,20 @@ class SupplierSyncService
             $seenSupplierIds = [];
 
             // 5. Process Products
-            foreach ($products as $p) {
+            foreach ($products as $rowIndex => $p) {
                 $rawId = trim((string)($p['ProductId'] ?? ''));
                 $rawTitle = trim((string)($p['ProductTitle'] ?? ''));
 
                 // Skip invalid rows missing ProductId or ProductTitle
                 if ($rawId === '' || $rawTitle === '') {
                     $stats['skipped_invalid']++;
+                    if (count($stats['skipped_samples']) < 20) {
+                        $stats['skipped_samples'][] = [
+                            'row' => (int)$rowIndex + 1,
+                            'supplier_id' => $rawId !== '' ? mb_substr($rawId, 0, 80) : null,
+                            'reason' => $rawId === '' && $rawTitle === '' ? 'ProductId and ProductTitle are missing.' : ($rawId === '' ? 'ProductId is missing.' : 'ProductTitle is missing.'),
+                        ];
+                    }
                     continue;
                 }
 
@@ -361,7 +369,8 @@ class SupplierSyncService
                 unchanged_count = ?,
                 skipped_invalid = ?,
                 deactivated_count = ?,
-                error_message = ?
+                error_message = ?,
+                log_details = ?
             WHERE id = ?",
             [
                 $finishTime,
@@ -373,6 +382,7 @@ class SupplierSyncService
                 $stats['skipped_invalid'],
                 $stats['deactivated_count'],
                 $stats['error_message'],
+                json_encode($stats['skipped_samples'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
                 $syncRunId,
             ]
         );
@@ -468,8 +478,17 @@ class SupplierSyncService
     private function resolveBrand(string $name, mixed $supplierBrandId): ?int
     {
         $slug = strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $name), '-'));
+        if ($supplierBrandId !== null && trim((string)$supplierBrandId) !== '') {
+            $bySupplierId = $this->db->fetch('SELECT id FROM brands WHERE supplier_brand_id = ? LIMIT 1', [(string)$supplierBrandId]);
+            if ($bySupplierId) {
+                return (int)$bySupplierId['id'];
+            }
+        }
         $existing = $this->db->fetch("SELECT id FROM brands WHERE slug = ? OR name = ? LIMIT 1", [$slug, $name]);
         if ($existing) {
+            if ($supplierBrandId !== null && trim((string)$supplierBrandId) !== '') {
+                $this->db->execute('UPDATE brands SET supplier_brand_id = COALESCE(supplier_brand_id, ?) WHERE id = ?', [(string)$supplierBrandId, $existing['id']]);
+            }
             return (int)$existing['id'];
         }
         $this->db->execute(

@@ -10,6 +10,56 @@ namespace App\Core;
 
 class Security
 {
+    /** Sanitize administrator-authored article markup with an explicit tag and URL allowlist. */
+    public static function sanitizeArticleHtml(?string $html): string
+    {
+        if ($html === null || trim($html) === '') { return ''; }
+        if (!class_exists(\DOMDocument::class)) {
+            $fallback = strip_tags($html, '<a><p><br><strong><b><em><i><u><ul><ol><li><h2><h3><h4><blockquote><table><thead><tbody><tr><th><td><hr><code><pre>');
+            return trim((string)preg_replace('/<([a-z0-9]+)\b[^>]*>/i', '<$1>', $fallback));
+        }
+        $doc = new \DOMDocument('1.0', 'UTF-8');
+        $previous = libxml_use_internal_errors(true);
+        $doc->loadHTML('<?xml encoding="utf-8" ?><div id="mta-article-root">' . $html . '</div>', LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD | LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        $root = $doc->getElementById('mta-article-root');
+        if (!$root) { return ''; }
+        $allowed = ['a','p','br','strong','b','em','i','u','ul','ol','li','h2','h3','h4','blockquote','table','thead','tbody','tr','th','td','hr','img','code','pre'];
+        $dangerous = ['script','style','iframe','object','embed','applet','form','input','button','svg','math','template'];
+        $safeUrl = static function (string $url): bool {
+            $url = trim($url);
+            if ($url === '' || preg_match('/[\x00-\x20]/', $url)) { return false; }
+            if (str_starts_with($url, '/') && !str_starts_with($url, '//')) { return true; }
+            return filter_var($url, FILTER_VALIDATE_URL) !== false && strtolower((string)parse_url($url, PHP_URL_SCHEME)) === 'https';
+        };
+        $clean = function (\DOMNode $parent) use (&$clean, $allowed, $dangerous, $safeUrl, $doc): void {
+            $children = [];
+            foreach ($parent->childNodes as $child) { $children[] = $child; }
+            foreach ($children as $child) {
+                if ($child instanceof \DOMComment) { $parent->removeChild($child); continue; }
+                if (!$child instanceof \DOMElement) { continue; }
+                $tag = strtolower($child->tagName);
+                if (in_array($tag, $dangerous, true)) { $parent->removeChild($child); continue; }
+                if (!in_array($tag, $allowed, true)) {
+                    while ($child->firstChild) { $parent->insertBefore($child->firstChild, $child); }
+                    $parent->removeChild($child);
+                    continue;
+                }
+                $url = $child->getAttribute($tag === 'img' ? 'src' : 'href');
+                $alt = mb_substr($child->getAttribute('alt'), 0, 255);
+                while ($child->attributes->length > 0) { $child->removeAttributeNode($child->attributes->item(0)); }
+                if (($tag === 'a' || $tag === 'img') && $safeUrl($url)) { $child->setAttribute($tag === 'img' ? 'src' : 'href', $url); }
+                if ($tag === 'img') { $child->setAttribute('alt', $alt); }
+                $clean($child);
+            }
+        };
+        $clean($root);
+        $result = '';
+        foreach ($root->childNodes as $child) { $result .= $doc->saveHTML($child); }
+        return trim($result);
+    }
+
     /**
      * Alias for sanitizeSupplierHtml
      */

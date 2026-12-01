@@ -1,6 +1,6 @@
 <?php
 /**
- * Multan Tech Accessories — Master Admin Operations Dashboard View
+ * Multan Tech Accessories â€” Master Admin Operations Dashboard View
  * MultanTech.store
  */
 $adminPath = mta_admin_path();
@@ -48,7 +48,9 @@ $adminPath = mta_admin_path();
   <a class="admin-summary-card" href="<?= e($adminPath) ?>/orders"><span>Total orders</span><strong><?= number_format((int)($totalOrders ?? 0)) ?></strong></a>
   <a class="admin-summary-card" href="<?= e($adminPath) ?>/orders?status=pending"><span>Pending orders</span><strong><?= number_format((int)$pendingApprovals) ?></strong></a>
   <a class="admin-summary-card" href="<?= e($adminPath) ?>/orders?status=delivered"><span>Completed orders</span><strong><?= number_format((int)($completedOrders ?? 0)) ?></strong></a>
+  <a class="admin-summary-card" href="<?= e($adminPath) ?>/orders?status=cancelled"><span>Cancelled orders</span><strong><?= number_format((int)($cancelledOrders ?? 0)) ?></strong></a>
   <a class="admin-summary-card" href="<?= e($adminPath) ?>/products"><span>Total products</span><strong><?= number_format((int)($totalProducts ?? 0)) ?></strong><small><?= number_format((int)($publishedProducts ?? 0)) ?> published</small></a>
+  <a class="admin-summary-card" href="<?= e($adminPath) ?>/guides"><span>Published articles</span><strong><?= number_format((int)($publishedArticles ?? 0)) ?></strong></a>
 </div>
 <!-- =========================================================================
      2. 4 Primary KPI Cards with Date Range Selector
@@ -66,6 +68,12 @@ $adminPath = mta_admin_path();
         <button type="button" class="kpi-range-btn <?= $activeRange === 'year' ? 'active' : '' ?>" data-range="year">This year</button><button type="button" class="kpi-range-btn <?= $activeRange === 'all' ? 'active' : '' ?>" data-range="all">All time</button>
       </div>
     </div>
+    <form class="dashboard-date-filter" action="<?= e($adminPath) ?>" method="GET" aria-label="Custom sales date range">
+      <input type="hidden" name="range" value="custom">
+      <label>From <input type="date" name="start" value="<?= e($customStart ?? '') ?>" max="<?= e(date('Y-m-d')) ?>" required></label>
+      <label>To <input type="date" name="end" value="<?= e($customEnd ?? '') ?>" max="<?= e(date('Y-m-d')) ?>" required></label>
+      <button class="btn btn-secondary btn-sm" type="submit">Apply</button>
+    </form>
     <div class="kpi-value text-orange"><?= mta_money($grossSales) ?></div>
     <div class="kpi-meta">
       <span class="badge badge-success">Revenue, not profit</span>
@@ -147,23 +155,23 @@ $adminPath = mta_admin_path();
       <div class="tile-badge badge-amber">Awaiting Review</div>
     </a>
 
-    <!-- 2. Processing -->
-    <a href="<?= e($adminPath) ?>/orders?status=processing" class="pipeline-tile status-sky">
+    <!-- 2. Confirmed -->
+    <a href="<?= e($adminPath) ?>/orders?status=confirmed" class="pipeline-tile status-sky">
       <div class="tile-top">
         <span class="tile-status-dot dot-sky"></span>
-        <span class="tile-label">Processing</span>
+        <span class="tile-label">Confirmed</span>
       </div>
-      <div class="tile-count"><?= (int)($pipeline['processing'] ?? 0) ?></div>
+      <div class="tile-count"><?= (int)($pipeline['confirmed'] ?? 0) ?></div>
       <div class="tile-badge badge-sky">Packing & QA</div>
     </a>
 
-    <!-- 3. Shipped -->
-    <a href="<?= e($adminPath) ?>/orders?status=shipped" class="pipeline-tile status-violet">
+    <!-- 3. Dispatched -->
+    <a href="<?= e($adminPath) ?>/orders?status=dispatched" class="pipeline-tile status-violet">
       <div class="tile-top">
         <span class="tile-status-dot dot-violet"></span>
-        <span class="tile-label">Shipped</span>
+        <span class="tile-label">Dispatched</span>
       </div>
-      <div class="tile-count"><?= (int)($pipeline['shipped'] ?? 0) ?></div>
+      <div class="tile-count"><?= (int)($pipeline['dispatched'] ?? 0) ?></div>
       <div class="tile-badge badge-violet">In Courier Transit</div>
     </a>
 
@@ -184,7 +192,7 @@ $adminPath = mta_admin_path();
         <span class="tile-label">Cancelled</span>
       </div>
       <div class="tile-count"><?= (int)($pipeline['cancelled'] ?? 0) ?></div>
-      <div class="tile-badge badge-rose">Voided / Returned</div>
+      <div class="tile-badge badge-rose">Cancelled</div>
     </a>
 
   </div>
@@ -233,8 +241,8 @@ $adminPath = mta_admin_path();
               $st = strtolower((string)$ord['status']);
               $badgeClass = match ($st) {
                 'pending' => 'badge-amber',
-                'processing' => 'badge-sky',
-                'shipped' => 'badge-violet',
+                'confirmed' => 'badge-sky',
+                'dispatched' => 'badge-violet',
                 'delivered' => 'badge-green',
                 'cancelled' => 'badge-rose',
                 default => 'badge-neutral',
@@ -375,20 +383,21 @@ $adminPath = mta_admin_path();
     <!-- Exact formula breakdown -->
     <div class="reconciliation-breakdown">
       <div class="recon-row">
-        <span class="recon-label">Supplier Feed Total:</span>
+          <span class="recon-label">Latest feed rows:</span>
         <strong class="recon-val"><?= number_format($catalogHealth['feed_total']) ?> items</strong>
       </div>
       <div class="recon-row">
-        <span class="recon-label">MTA Active Catalog:</span>
+          <span class="recon-label">Supplier catalog rows:</span>
         <strong class="recon-val"><?= number_format($catalogHealth['imported_total']) ?> products</strong>
       </div>
       <div class="recon-pill-row">
         <span class="recon-pill pill-stock">In Stock: <?= number_format($catalogHealth['in_stock']) ?></span>
         <span class="recon-pill pill-out">Out of Stock: <?= number_format($catalogHealth['out_of_stock']) ?></span>
+        <span class="recon-pill">Coming soon: <?= number_format($catalogHealth['coming_soon']) ?></span>
         <span class="recon-pill pill-live">Live Published: <?= number_format($catalogHealth['live_published']) ?></span>
       </div>
       <div class="recon-formula">
-        Formula: <?= $catalogHealth['imported_total'] ?> Imported (<?= $catalogHealth['in_stock'] ?> in stock + <?= $catalogHealth['out_of_stock'] ?> out) + <?= $catalogHealth['skipped_total'] ?> Skipped = <?= $catalogHealth['feed_total'] ?> Total Feed
+        Latest feed count <?= number_format($catalogHealth['feed_total']) ?> · current supplier rows <?= number_format($catalogHealth['imported_total']) ?> · rejected rows in latest run <?= number_format($catalogHealth['skipped_total']) ?>
       </div>
     </div>
   </div>
@@ -413,7 +422,7 @@ $adminPath = mta_admin_path();
       </div>
       <div class="sync-info-row">
         <span>Result:</span>
-        <strong class="text-teal"><?= number_format($catalogHealth['imported_total']) ?> of <?= number_format($catalogHealth['feed_total']) ?> synced (Ends in 99/999)</strong>
+        <strong class="text-teal"><?= number_format($catalogHealth['imported_total']) ?> of <?= number_format($catalogHealth['feed_total']) ?> synced (based on the latest feed)</strong>
       </div>
       <?php if ($catalogHealth['sync_health'] === 'stale'): ?>
         <div class="sync-warning-alert">
@@ -478,10 +487,10 @@ $adminPath = mta_admin_path();
       </p>
       <ul style="list-style-type:none; padding-left:0; display:flex; flex-direction:column; gap:0.75rem;">
         <li>
-          <strong>Supplier Feed Total (991):</strong> Raw items received from the automated supplier XML/JSON feed.
+          <strong>Latest supplier feed:</strong> Raw items reported by the latest recorded supplier run; zero means no items or no recorded count.
         </li>
         <li>
-          <strong>MTA Active Catalog (991):</strong> Total verified product records present in the MTA SQLite/MySQL database.
+          <strong>Current supplier catalog:</strong> Current product rows attributed to the supplier, including inactive records.
         </li>
         <li>
           <strong>In Stock (<?= (int)$catalogHealth['in_stock'] ?>):</strong> Active items available for checkout with live supplier inventory.
@@ -493,7 +502,7 @@ $adminPath = mta_admin_path();
           <strong>Live Published (<?= (int)$catalogHealth['live_published'] ?>):</strong> Active catalog items accessible on the storefront.
         </li>
         <li>
-          <strong>Skipped (0):</strong> Items rejected during feed import due to missing SKU, corrupt title, or negative price.
+          <strong>Skipped rows:</strong> Rows rejected during the latest recorded feed run.
         </li>
       </ul>
     </div>
@@ -503,10 +512,27 @@ $adminPath = mta_admin_path();
   </div>
 </div>
 
-<?php if (!empty($salesChart)): ?>
-<section class="admin-panel dashboard-chart-panel"><div class="panel-header"><div><h3 class="panel-title">Sales overview</h3><p class="section-subtitle">Delivered revenue by day. This is revenue, not profit.</p></div></div>
-<div class="sales-chart" role="img" aria-label="Daily delivered revenue chart">
-<?php $chartMax = max(array_column($salesChart, 'revenue')) ?: 1; foreach ($salesChart as $point): $height = max(3, (int)round(($point['revenue'] / $chartMax) * 100)); ?>
-<div class="sales-chart-column" title="<?= e($point['label']) ?>: <?= e(mta_money($point['revenue'])) ?>"><span class="sales-chart-value"><?= e(mta_money($point['revenue'])) ?></span><div class="sales-chart-bar" style="height:<?= $height ?>%"></div><small><?= e(substr($point['label'], 5)) ?></small></div>
-<?php endforeach; ?></div></section>
-<?php endif; ?>
+<section class="admin-panel dashboard-chart-panel">
+  <?php $rangeLabel = match ($activeRange) { '7d' => 'Last 7 days', '30d' => 'Last 30 days', 'custom' => 'Custom range', 'year' => 'This year', 'today' => 'Today', default => 'All time' }; ?>
+  <div class="panel-header">
+    <div><h3 class="panel-title">Sales overview</h3><p class="section-subtitle">Delivered revenue by day. Revenue is not profit.</p></div>
+    <span class="badge badge-neutral"><?= e($rangeLabel) ?></span>
+  </div>
+  <?php $chartMax = max(array_column($salesChart, 'revenue')) ?: 0; $chartCount = count($salesChart); $chartPoints = []; foreach ($salesChart as $i => $point) { $x = $chartCount > 1 ? 12 + (876 * $i / ($chartCount - 1)) : 450; $y = $chartMax > 0 ? 160 - (130 * $point['revenue'] / $chartMax) : 155; $chartPoints[] = round($x, 1) . ',' . round($y, 1); } ?>
+  <?php if ($chartMax > 0): ?>
+  <div class="dashboard-chart-wrap">
+    <svg class="dashboard-sales-svg" viewBox="0 0 900 200" role="img" aria-label="Daily delivered revenue chart in Pakistani rupees" preserveAspectRatio="none">
+      <line x1="0" y1="160" x2="900" y2="160" class="chart-grid-line" />
+      <line x1="0" y1="95" x2="900" y2="95" class="chart-grid-line" />
+      <line x1="0" y1="30" x2="900" y2="30" class="chart-grid-line" />
+      <polyline points="<?= e(implode(' ', $chartPoints)) ?>" class="chart-sales-line" />
+      <?php foreach ($salesChart as $i => $point): $x = $chartCount > 1 ? 12 + (876 * $i / ($chartCount - 1)) : 450; $y = 160 - (130 * $point['revenue'] / $chartMax); if ($point['revenue'] <= 0) continue; ?>
+      <circle cx="<?= round($x, 1) ?>" cy="<?= round($y, 1) ?>" r="4" class="chart-sales-dot"><title><?= e($point['label']) ?> Â· <?= e(mta_money($point['revenue'])) ?> Â· <?= (int)$point['orders'] ?> orders</title></circle>
+      <?php endforeach; ?>
+    </svg>
+    <div class="dashboard-chart-axis"><span><?= e($salesChart[0]['label'] ?? '') ?></span><span><?= e($salesChart[(int)floor(($chartCount - 1) / 2)]['label'] ?? '') ?></span><span><?= e($salesChart[$chartCount - 1]['label'] ?? '') ?></span></div>
+  </div>
+  <?php else: ?>
+  <div class="dashboard-chart-empty"><strong>No delivered sales in this period</strong><span>Sales will appear here when orders are marked delivered.</span></div>
+  <?php endif; ?>
+</section>

@@ -262,6 +262,7 @@ CREATE TABLE IF NOT EXISTS `posts` (
   `title`            VARCHAR(255) NOT NULL,
   `author_id`        INT UNSIGNED NULL DEFAULT NULL,
   `featured_image`   VARCHAR(500) NULL,
+  `featured_image_alt` VARCHAR(255) NULL,
   `excerpt`          TEXT NULL,
   `content_html`     LONGTEXT NOT NULL,
   `status`           ENUM('draft_needs_owner_review','published','archived') NOT NULL DEFAULT 'draft_needs_owner_review',

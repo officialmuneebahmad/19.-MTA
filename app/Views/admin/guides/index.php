@@ -1,62 +1,17 @@
-<?php
-/**
- * Multan Tech Accessories — Admin Guides List View
- */
-$adminPath = mta_admin_path();
-?>
-<div class="admin-card">
-  <div class="admin-card-header">
-    <div class="admin-card-title">Hardware Guides & Articles</div>
-    <a href="<?= e($adminPath) ?>/guides/create" class="btn btn-primary btn-sm">+ Write New Guide</a>
-  </div>
-
-  <div class="admin-table-responsive">
-    <table class="admin-table">
-    <thead>
-      <tr>
-        <th>Title</th>
-        <th>Author</th>
-        <th>Status</th>
-        <th>Date</th>
-        <th>Action</th>
+<?php $adminPath = mta_admin_path(); $queryState = $_GET; unset($queryState['page']); ?>
+<section class="module-intro"><div><p class="eyebrow">EDITORIAL</p><h2>Articles</h2><p>Write practical guides, keep drafts private, and review published pages as customers see them.</p></div><a class="btn btn-primary" href="<?= e($adminPath) ?>/guides/create">Write an article</a></section>
+<section class="module-card">
+  <form action="<?= e($adminPath) ?>/guides" method="GET" class="module-filter-grid article-filters"><label class="filter-search">Search title, URL, or summary<input type="search" name="q" value="<?= e($search) ?>" placeholder="Search articles"></label><label>Publication<select name="status"><option value="">All articles</option><option value="draft" <?= $filterStatus === 'draft' ? 'selected' : '' ?>>Drafts</option><option value="published" <?= $filterStatus === 'published' ? 'selected' : '' ?>>Published</option><option value="archived" <?= $filterStatus === 'archived' ? 'selected' : '' ?>>Archived</option></select></label><div class="filter-actions"><button class="btn btn-primary" type="submit">Search</button><a class="btn btn-secondary" href="<?= e($adminPath) ?>/guides">Clear</a></div></form>
+  <div class="module-section-heading"><div><h3>Article library</h3><p><?= number_format((int)$pagination['total']) ?> matching records</p></div></div>
+  <div class="module-table-wrap"><table class="module-table"><thead><tr><th>Article</th><th>Author</th><th>Status</th><th>Published</th><th>Last updated</th><th>Actions</th></tr></thead><tbody>
+    <?php if (!$guides): ?><tr><td colspan="6"><div class="module-empty"><strong>No articles match your search</strong><span>Try another title or publication filter.</span></div></td></tr><?php endif; ?>
+    <?php foreach ($guides as $guide): $published = $guide['status'] === 'published'; $draft = !in_array($guide['status'], ['published','archived'], true); ?>
+      <tr><td><strong><?= e($guide['title']) ?></strong><small class="cell-subtext"><code>/guides/<?= e($guide['slug']) ?></code></small><?php if (!empty($guide['excerpt'])): ?><small class="cell-subtext"><?= e(mb_strimwidth((string)$guide['excerpt'], 0, 120, '…')) ?></small><?php endif; ?></td>
+        <td><?= e($guide['author_name'] ?? 'No author') ?></td><td><span class="badge <?= $published ? 'badge-success' : ($draft ? 'badge-warning' : 'badge-neutral') ?>"><?= $published ? 'Published' : ($draft ? 'Draft' : 'Archived') ?></span></td>
+        <td><?= !empty($guide['published_at']) && $published ? e(date('d M Y', strtotime($guide['published_at']))) : '—' ?></td><td><?= e(date('d M Y', strtotime($guide['updated_at'] ?? $guide['created_at']))) ?></td>
+        <td class="table-actions"><a class="btn btn-secondary btn-sm" href="<?= e($adminPath) ?>/guides/<?= (int)$guide['id'] ?>/edit">Edit</a><?php if ($published): ?><a class="btn btn-quiet btn-sm" href="/guides/<?= e($guide['slug']) ?>" target="_blank" rel="noopener">View live</a><?php endif; ?><form action="<?= e($adminPath) ?>/guides/<?= (int)$guide['id'] ?>/delete" method="POST" onsubmit="return confirm('Delete this article? Its current URL will redirect to the article directory.');"><?= mta_csrf_field() ?><button class="btn btn-danger btn-sm" type="submit">Delete</button></form></td>
       </tr>
-    </thead>
-    <tbody>
-      <?php if (!empty($guides)): ?>
-        <?php foreach ($guides as $g): ?>
-          <tr>
-            <td style="font-weight: 600;">
-              <a href="/guides/<?= e($g['slug']) ?>" target="_blank">
-                <?= e($g['title']) ?> ↗
-              </a>
-              <div style="font-size: 0.75rem; color: #777;"><code>/guides/<?= e($g['slug']) ?></code></div>
-            </td>
-            <td><?= e($g['author_name'] ?? 'Muneeb Ahmad') ?></td>
-            <td>
-              <span class="badge <?= $g['status'] === 'published' ? 'badge-success' : 'badge-warning' ?>">
-                <?= e($g['status']) ?>
-              </span>
-            </td>
-            <td style="color: #777; font-size: 0.8rem;">
-              <?= date('d M Y', strtotime($g['created_at'])) ?>
-            </td>
-            <td style="display: flex; gap: 0.5rem; align-items: center;">
-              <a href="<?= e($adminPath) ?>/guides/<?= (int)$g['id'] ?>/edit" class="btn btn-secondary btn-sm">Edit</a>
-              <form action="<?= e($adminPath) ?>/guides/<?= (int)$g['id'] ?>/delete" method="POST" onsubmit="return mtaConfirmTwice('Are you sure you want to delete this guide?', '⚠️ FINAL CONFIRMATION: Permanently delete this buying guide?');">
-                <?= mta_csrf_field() ?>
-                <button type="submit" class="btn btn-danger btn-sm" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;">Delete</button>
-              </form>
-            </td>
-          </tr>
-        <?php endforeach; ?>
-      <?php else: ?>
-        <tr>
-          <td colspan="5" style="text-align: center; padding: 2rem; color: #777;">
-            No guides written yet. Click above to write your first buying guide.
-          </td>
-        </tr>
-      <?php endif; ?>
-    </tbody>
-    </table>
-  </div>
-</div>
+    <?php endforeach; ?>
+  </tbody></table></div>
+  <?php if ($pagination['total_pages'] > 1): ?><nav class="module-pagination" aria-label="Article pages"><span>Page <?= (int)$pagination['page'] ?> of <?= (int)$pagination['total_pages'] ?></span><div><?php if ($pagination['page'] > 1): $prev=$queryState; $prev['page']=$pagination['page']-1; ?><a class="btn btn-secondary btn-sm" href="<?= e($adminPath) ?>/guides?<?= e(http_build_query($prev)) ?>">Previous</a><?php endif; ?><?php if ($pagination['page'] < $pagination['total_pages']): $next=$queryState; $next['page']=$pagination['page']+1; ?><a class="btn btn-secondary btn-sm" href="<?= e($adminPath) ?>/guides?<?= e(http_build_query($next)) ?>">Next</a><?php endif; ?></div></nav><?php endif; ?>
+</section>

@@ -1,300 +1,135 @@
 <?php
 /**
- * Multan Tech Accessories — Master Admin Operations Console App Shell
- * MultanTech.store
+ * New shared administration shell. Existing controllers keep their protected
+ * routes and render their page content into this layout.
  */
 $adminPath = mta_admin_path();
 $currentUser = \App\Core\Session::get('admin_user', []);
 $currentPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '';
-$userName = $currentUser['name'] ?? 'Muneeb Ahmad';
-$userEmail = $currentUser['email'] ?? 'admin@multantech.store';
-
-$parts = explode(' ', trim($userName));
-$firstName = $parts[0] ?? 'Admin';
-$userInitials = strtoupper(substr($parts[0] ?? 'M', 0, 1) . substr($parts[1] ?? 'A', 0, 1));
-
-// Helper to determine active navigation item
-$isActive = function(string $route) use ($currentPath, $adminPath): bool {
+$userName = trim((string)($currentUser['name'] ?? $currentUser['email'] ?? 'Administrator'));
+$userEmail = (string)($currentUser['email'] ?? '');
+$nameParts = preg_split('/\s+/', $userName) ?: ['A'];
+$userInitials = strtoupper(substr($nameParts[0] ?? 'A', 0, 1) . substr($nameParts[1] ?? '', 0, 1));
+$isActive = static function (string $route) use ($currentPath, $adminPath): bool {
     $target = rtrim($adminPath . '/' . ltrim($route, '/'), '/');
-    if ($route === '' || $route === '/') {
-        return $currentPath === $adminPath || $currentPath === $adminPath . '/';
-    }
-    return str_starts_with($currentPath, $target);
+    return $route === '' ? ($currentPath === $adminPath || $currentPath === $adminPath . '/') : str_starts_with($currentPath, $target);
 };
-
-$buildVersion = defined('MTA_BUILD_VERSION') ? MTA_BUILD_VERSION : time();
+$menuGroups = [
+    'MAIN MENU' => [
+        ['label' => 'My Dashboard', 'route' => '', 'icon' => 'grid', 'active' => ['']],
+        ['label' => 'My Orders', 'route' => 'orders', 'icon' => 'bag', 'active' => ['orders', 'whatsapp-orders'], 'children' => [['WhatsApp orders', 'whatsapp-orders']]],
+        ['label' => 'My Products', 'route' => 'products', 'icon' => 'box', 'active' => ['products', 'categories', 'brands', 'seo-audit'], 'children' => [['Categories & mapping', 'categories'], ['Brands & logos', 'brands'], ['SEO & redirects', 'seo-audit'], ['Sitemaps', 'seo-audit/sitemaps']]],
+        ['label' => 'My Banners and Promos', 'route' => 'banners', 'icon' => 'image', 'active' => ['banners']],
+        ['label' => 'My Articles', 'route' => 'guides', 'icon' => 'book', 'active' => ['guides', 'queue'], 'children' => [['Content review queue', 'queue']]],
+    ],
+    'IMPORT / EXPORT' => [
+        ['label' => 'Export Data', 'route' => 'export', 'icon' => 'download', 'active' => ['export']],
+        ['label' => 'Upload Data', 'route' => 'import', 'icon' => 'upload', 'active' => ['import']],
+    ],
+    'SETTINGS' => [
+        ['label' => 'My Settings', 'route' => 'settings', 'icon' => 'settings', 'active' => ['settings']],
+        ['label' => 'My Supplier Sync', 'route' => 'sync', 'icon' => 'sync', 'active' => ['sync']],
+    ],
+];
+$icons = [
+    'grid' => '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+    'bag' => '<path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/>',
+    'box' => '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="M3 8v9l9 5 9-5V8M12 13v9"/>',
+    'image' => '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 15-5-5L5 20"/>',
+    'book' => '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5v-13Z"/><path d="M4 17h16M8 7h8"/>',
+    'download' => '<path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/>',
+    'upload' => '<path d="M12 16V4m-5 5 5-5 5 5M4 17v4h16v-4"/>',
+    'settings' => '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.5 2.6-1.7-.6a8 8 0 0 1-1.5.9l-.3 1.8h-3l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.6-1.5-2.6 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.5-2.6 1.7.6a8 8 0 0 1 1.5-.9l.3-1.8h3l.3 1.8a8 8 0 0 1 1.5.9l1.7-.6 1.5 2.6-1.4 1.1a7 7 0 0 1 0 1.7Z"/>',
+    'sync' => '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.8-2L20 12M4 12l2.6 5a7 7 0 0 0 11.8-2"/>',
+];
+$buildVersion = defined('MTA_BUILD_VERSION') ? MTA_BUILD_VERSION : '1';
+$adminDesignVersion = (string)@filemtime(MTA_ROOT . '/assets/css/admin-v2.css');
 ?>
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en-PK">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
-  <title><?= e($meta_title ?? 'Store Management Console — Multan Tech Accessories') ?></title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="csrf-token" content="<?= e(\App\Core\Session::csrfToken()) ?>">
-  
-  <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png">
-  <link rel="icon" type="image/png" sizes="16x16" href="/assets/images/favicon-16.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-icon.png">
-  <link rel="shortcut icon" href="/favicon.ico">
-  
-  <!-- Fonts Preconnect -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-
-  <!-- Admin Design System & Safety Net -->
+  <title><?= e($meta_title ?? 'Admin · MultanTech.pk') ?></title>
+  <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/assets/css/admin.css?v=<?= e($buildVersion) ?>">
-
+  <link rel="stylesheet" href="/assets/css/admin-v2.css?v=<?= e($adminDesignVersion !== '' ? $adminDesignVersion : $buildVersion) ?>">
   <script>
-    // Universal Double-Confirmation Helper ("Ask Twice" rule)
-    window.mtaConfirmTwice = function(msg1, msg2) {
-      var m1 = msg1 || 'Are you sure you want to delete this item? This action cannot be undone.';
-      var m2 = msg2 || '⚠️ FINAL CONFIRMATION: Are you ABSOLUTELY sure? Please confirm a second time.';
-      return window.confirm(m1) && window.confirm(m2);
-    };
     try {
-      var saved = localStorage.getItem('mta_admin_theme');
-      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      if (saved === 'dark' || (!saved && prefersDark)) {
-        document.documentElement.setAttribute('data-theme', 'dark');
-      } else {
-        document.documentElement.removeAttribute('data-theme');
-      }
-      var savedSidebar = localStorage.getItem('mta_admin_sidebar_collapsed');
-      if (savedSidebar === '1' && window.innerWidth >= 1024) {
-        document.documentElement.classList.add('sidebar-collapsed-init');
-      }
-    } catch (e) {}
+      const theme = localStorage.getItem('mta_admin_theme');
+      if (theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+      if (localStorage.getItem('mta_admin_sidebar_collapsed') === '1' && innerWidth >= 1024) document.documentElement.classList.add('sidebar-collapsed-init');
+    } catch (_) {}
+    window.mtaConfirmTwice = (a, b) => window.confirm(a || 'Are you sure you want to continue?') && window.confirm(b || 'Please confirm this action a second time.');
   </script>
 </head>
 <body>
-
-  <!-- Mobile Off-Canvas Backdrop -->
   <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
-
   <div class="admin-shell">
-    
-    <!-- -----------------------------------------------------------------------
-         1. Left Navigation Sidebar (264px Desktop / Off-Canvas Drawer Mobile)
-         ----------------------------------------------------------------------- -->
-    <aside id="admin-sidebar" class="admin-sidebar" aria-label="Main Administration Navigation">
-      
-      <!-- Brand Header -->
+    <aside id="admin-sidebar" class="admin-sidebar" aria-label="Admin navigation">
       <div class="sidebar-header">
-        <a href="<?= e($adminPath) ?>" class="brand-link" title="Multan Tech Admin Console">
-          <img src="/assets/images/admin-logo.jpg" alt="Multan Tech" class="admin-sidebar-logo">
-        </a>
-        <button type="button" id="sidebar-collapse-toggle" class="sidebar-collapse-btn" aria-label="Toggle Sidebar Navigation" title="Collapse / Expand Sidebar">
-          <svg class="sidebar-collapse-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="11 17 6 12 11 7"></polyline>
-            <polyline points="18 17 13 12 18 7"></polyline>
-          </svg>
-        </button>
-        <button type="button" id="sidebar-close-btn" class="sidebar-close-btn" aria-label="Close Sidebar">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-        </button>
+        <a href="<?= e($adminPath) ?>" class="brand-link" aria-label="MultanTech admin home"><img src="/assets/images/admin-logo.jpg" alt="MultanTech" class="admin-sidebar-logo"></a>
+        <button type="button" id="sidebar-collapse-toggle" class="sidebar-collapse-btn" aria-label="Collapse navigation" title="Collapse navigation"><span aria-hidden="true">⇔</span></button>
+        <button type="button" id="sidebar-close-btn" class="sidebar-close-btn" aria-label="Close navigation"><span aria-hidden="true">×</span></button>
       </div>
-
-      <!-- Main Navigation Menu -->
-      <nav class="sidebar-nav" aria-label="Admin sections">
-        <div class="nav-section-title">Main</div>
-        <a href="<?= e($adminPath) ?>" class="nav-item <?= $isActive('') ? 'active' : '' ?>"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg><span>My Dashboard</span></a>
-        <a href="<?= e($adminPath) ?>/orders" class="nav-item <?= $isActive('orders') || $isActive('whatsapp-orders') ? 'active' : '' ?>"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg><span>My Orders</span></a>
-        <div class="nav-subgroup <?= $isActive('whatsapp-orders') ? 'is-current' : '' ?>"><a href="<?= e($adminPath) ?>/whatsapp-orders" class="nav-subitem <?= $isActive('whatsapp-orders') ? 'active' : '' ?>">WhatsApp orders</a></div>
-        <a href="<?= e($adminPath) ?>/products" class="nav-item <?= $isActive('products') || $isActive('categories') || $isActive('brands') ? 'active' : '' ?>"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7.5 4.27 9 5.15"></path><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path></svg><span>My Products</span></a>
-        <div class="nav-subgroup <?= ($isActive('categories') || $isActive('brands') || $isActive('seo-audit')) ? 'is-current' : '' ?>">
-          <a href="<?= e($adminPath) ?>/categories" class="nav-subitem <?= $isActive('categories') ? 'active' : '' ?>">Categories & mapping</a>
-          <a href="<?= e($adminPath) ?>/brands" class="nav-subitem <?= $isActive('brands') ? 'active' : '' ?>">Brands & logos</a>
-          <a href="<?= e($adminPath) ?>/seo-audit" class="nav-subitem <?= $isActive('seo-audit') ? 'active' : '' ?>">SEO & redirects</a>
-          <a href="<?= e($adminPath) ?>/seo-audit/sitemaps" class="nav-subitem <?= $isActive('seo-audit/sitemaps') ? 'active' : '' ?>">Sitemaps</a>
-        </div>
-        <a href="<?= e($adminPath) ?>/banners" class="nav-item <?= $isActive('banners') ? 'active' : '' ?>"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path></svg><span>My Banners and Promos</span></a>
-        <a href="<?= e($adminPath) ?>/guides" class="nav-item <?= $isActive('guides') || $isActive('queue') ? 'active' : '' ?>"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg><span>My Articles</span></a>
-        <div class="nav-subgroup <?= ($isActive('guides') || $isActive('queue')) ? 'is-current' : '' ?>"><a href="<?= e($adminPath) ?>/queue" class="nav-subitem <?= $isActive('queue') ? 'active' : '' ?>">Content review queue</a></div>
-        <div class="nav-section-title">Import / Export</div>
-        <a href="<?= e($adminPath) ?>/export" class="nav-item <?= $isActive('export') ? 'active' : '' ?>"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg><span>Export Data</span></a>
-        <a href="<?= e($adminPath) ?>/import" class="nav-item <?= $isActive('import') ? 'active' : '' ?>"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg><span>Upload Data</span></a>
-        <div class="nav-section-title">Settings</div>
-        <a href="<?= e($adminPath) ?>/settings" class="nav-item <?= $isActive('settings') ? 'active' : '' ?>"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19 13a7 7 0 0 0 0-2l2-1.5-2-3.5-2.4 1a7 7 0 0 0-1.7-1L14.5 3h-4L10 6a7 7 0 0 0-1.7 1L6 6 4 9.5 6 11a7 7 0 0 0 0 2l-2 1.5L6 18l2.3-1a7 7 0 0 0 1.7 1l.5 3h4l.4-3a7 7 0 0 0 1.7-1l2.4 1 2-3.5z"></path></svg><span>My Settings</span></a>
-        <a href="<?= e($adminPath) ?>/sync" class="nav-item <?= $isActive('sync') ? 'active' : '' ?>"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.3"></path></svg><span>My Supplier Sync</span></a>
+      <nav class="sidebar-nav" aria-label="Primary">
+        <?php foreach ($menuGroups as $groupTitle => $items): ?>
+          <div class="nav-section-title"><?= e($groupTitle) ?></div>
+          <?php foreach ($items as $item): $itemActive = false; foreach ($item['active'] as $activeRoute) { if ($isActive($activeRoute)) { $itemActive = true; break; } } ?>
+            <a href="<?= e($adminPath . ($item['route'] === '' ? '' : '/' . $item['route'])) ?>" class="nav-item <?= $itemActive ? 'active' : '' ?>" <?= $itemActive ? 'aria-current="page"' : '' ?>>
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><?= $icons[$item['icon']] ?></svg>
+              <span><?= e($item['label']) ?></span>
+            </a>
+            <?php if (!empty($item['children'])): ?><div class="nav-subgroup <?= $itemActive ? 'is-current' : '' ?>"><?php foreach ($item['children'] as [$childLabel, $childRoute]): ?><a class="nav-subitem <?= $isActive($childRoute) ? 'active' : '' ?>" href="<?= e($adminPath . '/' . $childRoute) ?>"><?= e($childLabel) ?></a><?php endforeach; ?></div><?php endif; ?>
+          <?php endforeach; ?>
+        <?php endforeach; ?>
       </nav>
-      <!-- Sidebar Bottom Area -->
       <div class="sidebar-footer">
-        
-        <!-- Muneeb Ahmad Owner Card (With User-Uploaded Portrait) -->
-        <div class="sidebar-user-card" title="Muneeb Ahmad (Owner) &bull; <?= e($userEmail) ?>">
-          <img src="/assets/images/muneeb-ahmad.jpg" alt="Muneeb Ahmad" class="sidebar-avatar-img">
-          <div class="sidebar-user-info">
-            <div class="sidebar-user-name">Muneeb Ahmad</div>
-            <div class="sidebar-user-role">
-              <span class="role-dot"></span>
-              <span>Owner</span>
-            </div>
-          </div>
+        <div class="sidebar-user-card" title="<?= e($userName) ?><?= $userEmail !== '' ? ' · ' . e($userEmail) : '' ?>">
+          <span class="sidebar-avatar-initials" aria-hidden="true"><?= e($userInitials) ?></span>
+          <div class="sidebar-user-info"><div class="sidebar-user-name"><?= e($userName) ?></div><div class="sidebar-user-role"><span class="role-dot"></span><span><?= e(ucfirst((string)($currentUser['role'] ?? 'Administrator'))) ?></span></div></div>
         </div>
-
-        <!-- Day / Night Mode Toggle (Moved to Sidebar) -->
-        <button type="button" id="sidebar-theme-toggle" class="sidebar-action-btn sidebar-theme-toggle" aria-label="Toggle Dark / Light Theme" title="Toggle Dark / Light Theme">
-          <span class="theme-icon-wrap">
-            <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-            <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
-          </span>
-          <span class="theme-toggle-label">Dark Mode</span>
-        </button>
-
-        <!-- Live Store Link -->
-        <a href="/" target="_blank" rel="noopener noreferrer" class="sidebar-action-btn sidebar-live-store-link" title="Open Public Storefront in New Tab">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-          <span>View Live Store</span>
-        </a>
-
-        <!-- Sign Out Button -->
-        <form action="<?= e($adminPath) ?>/logout" method="POST" style="margin: 0;">
-          <?= mta_csrf_field() ?>
-          <button type="submit" class="sidebar-action-btn sidebar-signout-btn" data-confirm="Are you sure you want to end your administration session?" title="Sign Out">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-            <span>Sign Out</span>
-          </button>
-        </form>
-        <!-- Mobile Bottom Clearance Spacer (OS Navigation Bar / Gesture Bar Clearance) -->
-        <div class="sidebar-signout-spacer" aria-hidden="true"></div>
+        <button type="button" id="sidebar-theme-toggle" class="sidebar-action-btn sidebar-theme-toggle" aria-label="Switch to dark mode"><span class="icon-moon" aria-hidden="true">◐</span><span class="theme-toggle-label">Dark mode</span></button>
+        <a href="/" target="_blank" rel="noopener noreferrer" class="sidebar-action-btn sidebar-live-store-link"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg><span>View storefront</span></a>
+        <form action="<?= e($adminPath) ?>/logout" method="POST"><?= mta_csrf_field() ?><button type="submit" class="sidebar-action-btn sidebar-signout-btn"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg><span>Sign out</span></button></form>
       </div>
-
     </aside>
 
-    <!-- -----------------------------------------------------------------------
-         2. Main Application Area & Top Bar (Clean Icon-Only Header)
-         ----------------------------------------------------------------------- -->
     <div class="admin-main">
-      
-      <!-- Top Navigation Bar -->
       <header class="admin-topbar">
-        
-        <!-- Left Title & Mobile Menu Trigger -->
         <div class="topbar-left">
-          <button type="button" id="sidebar-toggle-btn" class="topbar-menu-btn" aria-label="Open Navigation Menu">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
-          </button>
-          
-          <div class="topbar-title-wrap">
-            <h1 class="topbar-heading"><?= e($page_title ?? 'Store Management Console') ?></h1>
-            <div class="topbar-breadcrumbs">
-              <span>MTA Control</span>
-              <span class="sep">/</span>
-              <span class="current"><?= e($page_title ?? 'Dashboard') ?></span>
-            </div>
-          </div>
+          <button type="button" id="sidebar-toggle-btn" class="topbar-menu-btn" aria-label="Open navigation"><span aria-hidden="true">☰</span></button>
+          <div class="topbar-title-wrap"><div class="topbar-breadcrumbs"><span>Store management</span><span class="sep">/</span><span class="current"><?= e($page_title ?? 'Dashboard') ?></span></div><h1 class="topbar-heading"><?= e($page_title ?? 'Dashboard') ?></h1></div>
         </div>
-
-        <!-- Right Quick Action Icons (Search, Export JSON, Refresh ONLY) -->
         <div class="topbar-right">
-          <div class="topbar-profile" aria-label="Signed in as <?= e($userName) ?>"><span class="topbar-profile-initials"><?= e($userInitials) ?></span><span class="topbar-profile-copy"><strong><?= e($userName) ?></strong><small><?= e($currentUser['role'] ?? 'Administrator') ?></small></span></div>
-          
-          <!-- Search Icon & Expandable Search Bar -->
-          <div class="topbar-search-box" id="topbarSearchBox">
-            <form action="<?= e($adminPath) ?>/products" method="GET" class="topbar-search-form">
-              <button type="submit" class="topbar-icon-btn topbar-search-icon-btn" aria-label="Search Catalog" title="Search catalog, orders, SKU...">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-              </button>
-              <input type="text" name="q" placeholder="Search catalog, orders, SKU..." class="topbar-search-input" aria-label="Search Catalog and Orders">
-            </form>
-          </div>
-
-          <!-- Quick Action: Export JSON (Icon only) -->
-          <button type="button" id="quick-export-btn" class="topbar-icon-btn" aria-label="Export Store Data (JSON)" title="Export Store Data (JSON)">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-          </button>
-
-          <!-- Universal Page Refresh (Icon only) -->
-          <button type="button" id="topbar-refresh-btn" class="topbar-icon-btn" aria-label="Refresh Page Data" title="Refresh Page Data" onclick="this.classList.add('spinning'); window.location.reload();">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.3"></path></svg>
-          </button>
-
+          <form action="<?= e($adminPath) ?>/products" method="GET" class="topbar-search-form"><label class="sr-only" for="admin-global-search">Search products</label><input id="admin-global-search" type="search" name="q" placeholder="Search products…" class="form-control"></form>
+          <button type="button" id="quick-export-btn" class="btn btn-secondary btn-sm">Export</button>
+          <div class="topbar-profile" aria-label="Signed in as <?= e($userName) ?>"><span class="topbar-profile-initials"><?= e($userInitials) ?></span><span class="topbar-profile-copy"><strong><?= e($userName) ?></strong><small><?= e(ucfirst((string)($currentUser['role'] ?? 'Administrator'))) ?></small></span></div>
         </div>
-
       </header>
-
-      <!-- Content Canvas (Max 1440px) -->
       <main class="admin-content-canvas">
-        
-        <!-- Flash Alert Banners -->
-        <?php if (\App\Core\Session::hasFlash('success')): ?>
-          <div class="admin-alert admin-alert-success" role="alert">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
-            <div><?= e(\App\Core\Session::getFlash('success')) ?></div>
-          </div>
-        <?php endif; ?>
-
-        <?php if (\App\Core\Session::hasFlash('error')): ?>
-          <div class="admin-alert admin-alert-error" role="alert">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
-            <div><?= e(\App\Core\Session::getFlash('error')) ?></div>
-          </div>
-        <?php endif; ?>
-
-        <?php if (\App\Core\Session::hasFlash('warning')): ?>
-          <div class="admin-alert admin-alert-warning" role="alert">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-            <div><?= e(\App\Core\Session::getFlash('warning')) ?></div>
-          </div>
-        <?php endif; ?>
-
-        <!-- Primary View Slot -->
+        <?php foreach (['success' => 'admin-alert-success', 'error' => 'admin-alert-error', 'warning' => 'admin-alert-warning'] as $flashKey => $flashClass): if (\App\Core\Session::hasFlash($flashKey)): ?><div class="admin-alert <?= e($flashClass) ?>" role="status"><?= e(\App\Core\Session::getFlash($flashKey)) ?></div><?php endif; endforeach; ?>
         <?= $content ?? '' ?>
-
       </main>
-
     </div>
-
   </div>
 
-  <!-- -------------------------------------------------------------------------
-       3. Export Data Modal Dialog
-       ------------------------------------------------------------------------- -->
   <div id="exportModal" class="admin-modal-overlay" aria-hidden="true">
     <div class="modal-backdrop"></div>
-    <div class="admin-modal-box">
-      <div class="admin-modal-header">
-        <h3 class="admin-modal-title">Export Store Data</h3>
-        <button type="button" class="modal-close" aria-label="Close Dialog">&times;</button>
-      </div>
+    <section class="admin-modal-box" role="dialog" aria-modal="true" aria-labelledby="export-title">
+      <div class="admin-modal-header"><h2 id="export-title" class="admin-modal-title">Export store data</h2><button type="button" class="modal-close" aria-label="Close export dialog">×</button></div>
       <form action="<?= e($adminPath) ?>/export/download" method="POST">
         <?= mta_csrf_field() ?>
-        <div class="admin-modal-body">
-          <p style="font-size:0.875rem; color:var(--admin-text-muted); margin-bottom:1.25rem;">
-            Select the dataset and export format. All administrative data exports are recorded in the security audit trail.
-          </p>
-
-          <div class="form-group" style="margin-bottom:1rem;">
-            <label class="form-label">Dataset</label>
-            <select name="dataset" class="form-control" required>
-              <option value="products">Products & Inventory (All 991 Catalog Items)</option>
-              <option value="orders">Customer Orders & COD Invoices</option>
-              <option value="customers">Customers Directory & City Distribution</option>
-              <option value="inquiries">WhatsApp Inquiries & Clicks Log</option>
-            </select>
-          </div>
-
-          <div class="form-group" style="margin-bottom:1rem;">
-            <label class="form-label">Export Format</label>
-            <select name="format" class="form-control" required>
-              <option value="json">JSON Format (Machine-Readable / API Integration)</option>
-              <option value="csv">CSV Spreadsheet (Excel / Google Sheets)</option>
-            </select>
-          </div>
+        <div class="admin-modal-body"><p>Choose a dataset and a file format. Exports are recorded in the security audit log.</p>
+          <div class="form-group"><label class="form-label" for="export-dataset">Dataset</label><select id="export-dataset" name="dataset" class="form-control" required><option value="products">Products and inventory</option><option value="orders">Customer orders</option><option value="customers">Customers</option><option value="inquiries">WhatsApp inquiries</option></select></div>
+          <div class="form-group"><label class="form-label" for="export-format">File format</label><select id="export-format" name="format" class="form-control" required><option value="csv">CSV spreadsheet</option><option value="json">JSON data</option></select></div>
         </div>
-
-        <div class="admin-modal-footer">
-          <button type="button" class="btn btn-secondary modal-close">Cancel</button>
-          <button type="submit" class="btn btn-primary">Generate Export File</button>
-        </div>
+        <div class="admin-modal-footer"><button type="button" class="btn btn-secondary modal-close">Cancel</button><button type="submit" class="btn btn-primary">Create export</button></div>
       </form>
-    </div>
+    </section>
   </div>
-
-  <!-- Master Admin Controller JS -->
   <script src="/assets/js/admin.js?v=<?= e($buildVersion) ?>" defer></script>
-
 </body>
 </html>

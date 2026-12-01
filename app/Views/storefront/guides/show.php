@@ -52,6 +52,10 @@ $updTs = strtotime((string)($guide['updated_at'] ?? $guide['published_at'] ?? $g
     </div>
   </header>
 
+  <?php if (!empty($guide['featured_image'])): ?>
+    <figure class="guide-featured-image"><img src="<?= e($guide['featured_image']) ?>" alt="<?= e($guide['featured_image_alt'] ?: $guide['title']) ?>" loading="eager"></figure>
+  <?php endif; ?>
+
   <!-- Rich Long-Form Article Content -->
   <style>
     .guide-content {

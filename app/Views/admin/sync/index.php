@@ -1,6 +1,6 @@
 <?php
 /**
- * Multan Tech Accessories — Admin Sync View
+ * Multan Tech Accessories â€” Admin Sync View
  */
 $adminPath = mta_admin_path();
 $connectionTestMessages = [
@@ -26,28 +26,22 @@ $connectionTestMessage = $connectionTestMessages[$connectionTest ?? ''] ?? null;
 <div class="admin-card">
   <div class="admin-card-header" style="display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
     <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-      <div class="admin-card-title">Live Feed Health & Synchronization Control</div>
+      <div class="admin-card-title">Supplier feed and catalog updates</div>
       <button type="button" onclick="window.location.reload();" class="btn btn-secondary btn-sm" title="Refresh Live Sync Status">
-        🔄 Refresh
+        ðŸ”„ Refresh
       </button>
     </div>
     <div class="sync-header-actions">
       <form action="<?= e($adminPath) ?>/sync/test" method="POST" style="margin: 0;">
         <?= mta_csrf_field() ?>
         <button type="submit" class="btn btn-secondary" title="Test Computer Zone API handshake and outbound IP">
-          🔍 Test API Connection
+          ðŸ” Test API Connection
         </button>
       </form>
       <form action="<?= e($adminPath) ?>/sync/trigger" method="POST" style="margin: 0;">
         <?= mta_csrf_field() ?>
         <button type="submit" class="btn btn-primary" title="Fetch live product updates from Computer Zone API">
-          ⚡ Run Live Supplier Sync Now
-        </button>
-      </form>
-      <form action="<?= e($adminPath) ?>/sync/seed-backup" method="POST" style="margin: 0;">
-        <?= mta_csrf_field() ?>
-        <button type="submit" class="btn btn-secondary" style="background: #14B8A6; color: #fff; border-color: #0D9488;" onclick="return mtaConfirmTwice('This will clear any old products and import fresh products directly from Computer Zone API. Proceed?', '⚠️ FINAL CONFIRMATION: Are you sure you want to run a complete fresh sync?');" title="Purge dummy products and sync fresh from Computer Zone API">
-          🧹 Clean & Fresh Sync (Computer Zone API)
+          âš¡ Run Live Supplier Sync Now
         </button>
       </form>
     </div>
@@ -57,13 +51,13 @@ $connectionTestMessage = $connectionTestMessages[$connectionTest ?? ''] ?? null;
     <div style="background: var(--admin-surface-2, #343432); padding: 1.5rem; border-radius: 12px; border: 1px solid var(--admin-card-border);">
       <div style="font-size: 0.8rem; text-transform: uppercase; color: var(--admin-text-muted); font-weight: 700;">Catalog Total</div>
       <div style="font-size: 1.85rem; font-weight: 800; color: var(--admin-text); margin-top: 0.25rem;"><?= $catalogCount ?></div>
-      <div style="font-size: 0.75rem; color: #0E7064; margin-top: 0.25rem;">Target: 991 products</div>
+      <div style="font-size: 0.75rem; color: var(--admin-text-muted); margin-top: 0.25rem;">Current records, including inactive items</div>
     </div>
 
     <div style="background: var(--admin-surface-2, #343432); padding: 1.5rem; border-radius: 12px; border: 1px solid var(--admin-card-border);">
-      <div style="font-size: 0.8rem; text-transform: uppercase; color: var(--admin-text-muted); font-weight: 700;">Feed Last Received</div>
+      <div style="font-size: 0.8rem; text-transform: uppercase; color: var(--admin-text-muted); font-weight: 700;">Most recent feed count</div>
       <div style="font-size: 1.85rem; font-weight: 800; color: #0E7064; margin-top: 0.25rem;"><?= (int)($lastSync['feed_count'] ?? $lastSync['products_received'] ?? 0) ?></div>
-      <div style="font-size: 0.75rem; color: var(--admin-text-muted); margin-top: 0.25rem;">All records in single feed</div>
+      <div style="font-size: 0.75rem; color: var(--admin-text-muted); margin-top: 0.25rem;">From the latest recorded attempt</div>
     </div>
 
     <div style="background: var(--admin-surface-2, #343432); padding: 1.5rem; border-radius: 12px; border: 1px solid var(--admin-card-border);">
@@ -75,9 +69,15 @@ $connectionTestMessage = $connectionTestMessages[$connectionTest ?? ''] ?? null;
     </div>
 
     <div style="background: var(--admin-surface-2, #343432); padding: 1.5rem; border-radius: 12px; border: 1px solid var(--admin-card-border);">
-      <div style="font-size: 0.8rem; text-transform: uppercase; color: var(--admin-text-muted); font-weight: 700;">50% Drop Guard</div>
+      <div style="font-size: 0.8rem; text-transform: uppercase; color: var(--admin-text-muted); font-weight: 700;">Feed truncation guard</div>
       <div style="font-size: 1.85rem; font-weight: 800; color: #0E7064; margin-top: 0.25rem;">ACTIVE</div>
-      <div style="font-size: 0.75rem; color: var(--admin-text-muted); margin-top: 0.25rem;">Safety lock against truncations</div>
+      <div style="font-size: 0.75rem; color: var(--admin-text-muted); margin-top: 0.25rem;">Suspiciously small feeds are rejected</div>
+    </div>
+
+    <div style="background: var(--admin-surface-2, #343432); padding: 1.5rem; border-radius: 12px; border: 1px solid var(--admin-card-border);">
+      <div style="font-size: 0.8rem; text-transform: uppercase; color: var(--admin-text-muted); font-weight: 700;">Last successful run</div>
+      <div style="font-size: 1rem; font-weight: 800; color: var(--admin-text); margin-top: 0.5rem;"><?= !empty($lastSuccessful['finished_at']) ? e(date('d M Y, h:i A', strtotime($lastSuccessful['finished_at']))) . ' PKT' : 'No successful run recorded' ?></div>
+      <div style="font-size: 0.75rem; color: var(--admin-text-muted); margin-top: 0.25rem;">Credentials <?= !empty($credentialsConfigured) ? 'configured; connection not yet tested' : 'not configured' ?></div>
     </div>
   </div>
 
@@ -144,6 +144,9 @@ $connectionTestMessage = $connectionTestMessages[$connectionTest ?? ''] ?? null;
                 <strong>Error:</strong> <?= e($r['error_message']) ?>
               </td>
             </tr>
+          <?php endif; ?>
+          <?php $skippedDetails = json_decode((string)($r['log_details'] ?? '[]'), true); if (is_array($skippedDetails) && $skippedDetails): ?>
+            <tr><td colspan="10"><details><summary>Invalid feed rows (<?= count($skippedDetails) ?> examples recorded)</summary><ul><?php foreach ($skippedDetails as $detail): ?><li>Feed row <?= (int)($detail['row'] ?? 0) ?><?= !empty($detail['supplier_id']) ? ' · Supplier ID ' . e($detail['supplier_id']) : '' ?>: <?= e($detail['reason'] ?? 'Invalid row') ?></li><?php endforeach; ?></ul></details></td></tr>
           <?php endif; ?>
         <?php endforeach; ?>
       <?php else: ?>

@@ -95,6 +95,8 @@ class GuideController
             ]), 404);
         }
 
+        $guide['content_html'] = \App\Core\Security::sanitizeArticleHtml((string)($guide['content_html'] ?? ''));
+
         $topic = mta_guide_topic((string)$guide['slug'], (string)$guide['title']);
         $readingTime = mta_reading_time((string)($guide['content_html'] ?? ''));
 

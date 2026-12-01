@@ -1,6 +1,6 @@
 <?php
 /**
- * Multan Tech Accessories — Master Admin Operations Dashboard Controller
+ * Multan Tech Accessories â€” Master Admin Operations Dashboard Controller
  * MultanTech.store
  */
 
@@ -31,27 +31,38 @@ class DashboardController
                 $currentUser = $dbUser;
             }
         }
-        $userName = $currentUser['name'] ?? 'Muneeb Ahmad';
+        $userName = $currentUser['name'] ?? ($currentUser['email'] ?? 'Administrator');
         $firstName = explode(' ', trim($userName))[0] ?? 'Admin';
 
         // ---------------------------------------------------------------------
         // 1. KPI 1: Gross Sales with Date Range Filter (Today / 7D / 30D / All)
         // ---------------------------------------------------------------------
-        $range = (string)$request->get('range', 'all');
+        $range = (string)$request->get('range', '30d');
+        $customStart = (string)$request->get('start', '');
+        $customEnd = (string)$request->get('end', '');
+        $startParts = array_map('intval', explode('-', $customStart));
+        $endParts = array_map('intval', explode('-', $customEnd));
+        $isCustomRange = $range === 'custom'
+            && count($startParts) === 3 && checkdate($startParts[1], $startParts[2], $startParts[0])
+            && count($endParts) === 3 && checkdate($endParts[1], $endParts[2], $endParts[0])
+            && $customStart <= $customEnd
+            && $customEnd <= date('Y-m-d');
         $rangeStartDate = match ($range) {
             'today' => date('Y-m-d 00:00:00'),
             '7d' => date('Y-m-d 00:00:00', strtotime('-7 days')),
             '30d' => date('Y-m-d 00:00:00', strtotime('-30 days')),
             'year' => date('Y-01-01 00:00:00'),
+            'custom' => $isCustomRange ? $customStart . ' 00:00:00' : date('Y-m-d 00:00:00', strtotime('-30 days')),
             default => '1970-01-01 00:00:00',
         };
+        $rangeEndDate = $range === 'custom' && $isCustomRange ? $customEnd . ' 23:59:59' : null;
 
         // Gross sales from delivered orders in selected range
         $grossSalesRow = $db->fetch(
             "SELECT COALESCE(SUM(total), 0) as gross_sales, COUNT(*) as delivered_count 
              FROM orders 
-             WHERE status = 'delivered' AND created_at >= ?",
-            [$rangeStartDate]
+             WHERE status = 'delivered' AND created_at >= ? AND (? IS NULL OR created_at <= ?)",
+            [$rangeStartDate, $rangeEndDate, $rangeEndDate]
         );
         $grossSales = (float)($grossSalesRow['gross_sales'] ?? 0);
 
@@ -91,8 +102,8 @@ class DashboardController
         );
         $pipeline = [
             'pending' => 0,
-            'processing' => 0,
-            'shipped' => 0,
+            'confirmed' => 0,
+            'dispatched' => 0,
             'delivered' => 0,
             'cancelled' => 0,
         ];
@@ -131,13 +142,30 @@ class DashboardController
         $totalWaClicks = (int)($waHitsRow['clicks'] ?? 0) + (int)($waInqRow['total_inquiries'] ?? 0);
 
         // ---------------------------------------------------------------------
-        $orderSummary = $db->fetch("SELECT COUNT(*) AS total_orders, SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END) AS completed_orders FROM orders");
-        $productSummary = $db->fetch("SELECT COUNT(*) AS total_products, SUM(CASE WHEN is_active = 1 AND is_published = 1 THEN 1 ELSE 0 END) AS published_products, SUM(CASE WHEN stock_status = 'out_of_stock' THEN 1 ELSE 0 END) AS out_of_stock, SUM(CASE WHEN stock_status = 'in_stock' AND status = 1 THEN 1 ELSE 0 END) AS available_products FROM products");
+        $orderSummary = $db->fetch("SELECT COUNT(*) AS total_orders, SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END) AS completed_orders, SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_orders FROM orders");
+        $productSummary = $db->fetch("SELECT COUNT(*) AS total_products, SUM(CASE WHEN is_active = 1 AND is_published = 1 THEN 1 ELSE 0 END) AS published_products, SUM(CASE WHEN stock_status = 'out_of_stock' THEN 1 ELSE 0 END) AS out_of_stock, SUM(CASE WHEN stock_status = 'in_stock' AND is_active = 1 THEN 1 ELSE 0 END) AS available_products FROM products");
 
-        $dailySales = $db->fetchAll("SELECT date(created_at) AS day, COALESCE(SUM(total), 0) AS revenue, COUNT(*) AS order_count FROM orders WHERE status = 'delivered' AND created_at >= ? GROUP BY date(created_at) ORDER BY day", [$rangeStartDate]);
-        $salesChart = [];
+        $dailySales = $db->fetchAll("SELECT date(created_at) AS day, COALESCE(SUM(total), 0) AS revenue, COUNT(*) AS order_count FROM orders WHERE status = 'delivered' AND created_at >= ? AND (? IS NULL OR created_at <= ?) GROUP BY date(created_at) ORDER BY day", [$rangeStartDate, $rangeEndDate, $rangeEndDate]);
+        $salesByDay = [];
         foreach ($dailySales as $salesRow) {
-            $salesChart[] = ['label' => (string)$salesRow['day'], 'revenue' => (float)$salesRow['revenue'], 'orders' => (int)$salesRow['order_count']];
+            $salesByDay[(string)$salesRow['day']] = ['revenue' => (float)$salesRow['revenue'], 'orders' => (int)$salesRow['order_count']];
+        }
+        $chartEnd = $range === 'custom' && $isCustomRange ? $customEnd : date('Y-m-d');
+        $chartStart = match ($range) {
+            'today' => $chartEnd,
+            '7d' => date('Y-m-d', strtotime('-6 days', strtotime($chartEnd))),
+            'year' => date('Y-01-01', strtotime($chartEnd)),
+            'all' => !empty($dailySales) ? (string)$dailySales[0]['day'] : date('Y-m-d', strtotime('-29 days', strtotime($chartEnd))),
+            'custom' => $isCustomRange ? $customStart : date('Y-m-d', strtotime('-29 days', strtotime($chartEnd))),
+            default => date('Y-m-d', strtotime('-29 days', strtotime($chartEnd))),
+        };
+        if (strtotime($chartEnd) - strtotime($chartStart) > 365 * 86400) {
+            $chartStart = date('Y-m-d', strtotime('-365 days', strtotime($chartEnd)));
+        }
+        $salesChart = [];
+        for ($dayTs = strtotime($chartStart); $dayTs <= strtotime($chartEnd); $dayTs += 86400) {
+            $day = date('Y-m-d', $dayTs);
+            $salesChart[] = ['label' => $day, 'revenue' => $salesByDay[$day]['revenue'] ?? 0.0, 'orders' => $salesByDay[$day]['orders'] ?? 0];
         }
 
         // ---------------------------------------------------------------------
@@ -152,11 +180,15 @@ class DashboardController
             'pendingApprovals' => $pendingApprovals,
             'totalOrders' => (int)($orderSummary['total_orders'] ?? 0),
             'completedOrders' => (int)($orderSummary['completed_orders'] ?? 0),
+            'cancelledOrders' => (int)($orderSummary['cancelled_orders'] ?? 0),
+            'publishedArticles' => (int)($db->fetch("SELECT COUNT(*) AS total FROM posts WHERE status = 'published'")['total'] ?? 0),
             'totalProducts' => (int)($productSummary['total_products'] ?? 0),
             'publishedProducts' => (int)($productSummary['published_products'] ?? 0),
             'outOfStockProducts' => (int)($productSummary['out_of_stock'] ?? 0),
             'salesChart' => $salesChart,
             'activeRange' => $range,
+            'customStart' => $isCustomRange ? $customStart : '',
+            'customEnd' => $isCustomRange ? $customEnd : '',
             'pipeline' => $pipeline,
             'recentOrders' => $recentOrders,
             'topSold' => $performance['top_sold'],
@@ -170,7 +202,7 @@ class DashboardController
         return $resp->html(View::render('layouts/admin', [
             'content' => $content,
             'page_title' => 'Dashboard',
-            'meta_title' => 'Admin Console — Multan Tech Accessories',
+            'meta_title' => 'Admin Console â€” Multan Tech Accessories',
         ], null));
     }
 }
