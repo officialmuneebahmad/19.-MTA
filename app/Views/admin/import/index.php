@@ -4,6 +4,7 @@
  */
 $adminPath = mta_admin_path();
 ?>
+<div class="admin-alert admin-alert-warning" role="status"><strong>Product upload tools</strong><div>This page imports product CSV files or creates a product draft from a supplier page. Restore from a ZIP backup is not available here; do not upload an archive expecting a store restore.</div></div>
 <div class="admin-grid-2col-equal">
 
   <!-- 1. CSV Batch Import -->

@@ -5,6 +5,7 @@
  */
 $adminPath = mta_admin_path();
 ?>
+<div class="admin-alert admin-alert-warning" role="note"><strong>Export scope</strong><div>Available downloads are the selected products, orders, customers, or inquiry dataset in JSON/CSV. A complete versioned ZIP backup and matching restore workflow are not implemented.</div></div>
 
 <!-- =========================================================================
      1. Telemetry Overview

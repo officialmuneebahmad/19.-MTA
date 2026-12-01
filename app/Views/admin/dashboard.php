@@ -12,13 +12,13 @@ $adminPath = mta_admin_path();
 <div class="hero-command-card">
   <div class="hero-badge">
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-    <span>MTA Operations & Command Center</span>
+    <span>Store overview</span>
   </div>
   
   <h2 class="hero-title">Welcome back, <?= e($firstName ?? 'Muneeb') ?>!</h2>
   
   <p class="hero-desc">
-    Catalog inventory, Pakistan COD logistics pipeline, and high-speed automated supplier synchronization overview.
+    Your orders, products, and store activity at a glance.
   </p>
 
   <div class="hero-actions">
@@ -34,7 +34,7 @@ $adminPath = mta_admin_path();
 
     <a href="<?= e($adminPath) ?>/export" class="btn-hero-glass">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-      <span>Backup</span>
+      <span>Export data</span>
     </a>
 
     <button type="button" onclick="this.classList.add('spinning'); window.location.reload();" class="btn-hero-glass" title="Refresh Dashboard Metrics">
@@ -44,6 +44,12 @@ $adminPath = mta_admin_path();
   </div>
 </div>
 
+<div class="admin-summary-grid" aria-label="Store summary">
+  <a class="admin-summary-card" href="<?= e($adminPath) ?>/orders"><span>Total orders</span><strong><?= number_format((int)($totalOrders ?? 0)) ?></strong></a>
+  <a class="admin-summary-card" href="<?= e($adminPath) ?>/orders?status=pending"><span>Pending orders</span><strong><?= number_format((int)$pendingApprovals) ?></strong></a>
+  <a class="admin-summary-card" href="<?= e($adminPath) ?>/orders?status=delivered"><span>Completed orders</span><strong><?= number_format((int)($completedOrders ?? 0)) ?></strong></a>
+  <a class="admin-summary-card" href="<?= e($adminPath) ?>/products"><span>Total products</span><strong><?= number_format((int)($totalProducts ?? 0)) ?></strong><small><?= number_format((int)($publishedProducts ?? 0)) ?> published</small></a>
+</div>
 <!-- =========================================================================
      2. 4 Primary KPI Cards with Date Range Selector
      ========================================================================= -->
@@ -52,18 +58,18 @@ $adminPath = mta_admin_path();
   <!-- KPI 1: Gross Sales with Date Range Selector -->
   <div class="kpi-card">
     <div class="kpi-card-header">
-      <span class="kpi-label">Gross Sales</span>
+      <span class="kpi-label">Delivered revenue</span>
       <div class="kpi-range-pills" role="tablist" aria-label="Sales Range">
         <button type="button" class="kpi-range-btn <?= $activeRange === 'today' ? 'active' : '' ?>" data-range="today">Today</button>
         <button type="button" class="kpi-range-btn <?= $activeRange === '7d' ? 'active' : '' ?>" data-range="7d">7D</button>
         <button type="button" class="kpi-range-btn <?= $activeRange === '30d' ? 'active' : '' ?>" data-range="30d">30D</button>
-        <button type="button" class="kpi-range-btn <?= $activeRange === 'all' ? 'active' : '' ?>" data-range="all">All</button>
+        <button type="button" class="kpi-range-btn <?= $activeRange === 'year' ? 'active' : '' ?>" data-range="year">This year</button><button type="button" class="kpi-range-btn <?= $activeRange === 'all' ? 'active' : '' ?>" data-range="all">All time</button>
       </div>
     </div>
     <div class="kpi-value text-orange"><?= mta_money($grossSales) ?></div>
     <div class="kpi-meta">
-      <span class="badge badge-success">Delivered Invoices</span>
-      <span class="kpi-subtext"><?= $grossSales > 0 ? 'Verified Revenue' : 'Awaiting Deliveries' ?></span>
+      <span class="badge badge-success">Revenue, not profit</span>
+      <span class="kpi-subtext">Delivered orders in selected date range</span>
     </div>
   </div>
 
@@ -496,3 +502,11 @@ $adminPath = mta_admin_path();
     </div>
   </div>
 </div>
+
+<?php if (!empty($salesChart)): ?>
+<section class="admin-panel dashboard-chart-panel"><div class="panel-header"><div><h3 class="panel-title">Sales overview</h3><p class="section-subtitle">Delivered revenue by day. This is revenue, not profit.</p></div></div>
+<div class="sales-chart" role="img" aria-label="Daily delivered revenue chart">
+<?php $chartMax = max(array_column($salesChart, 'revenue')) ?: 1; foreach ($salesChart as $point): $height = max(3, (int)round(($point['revenue'] / $chartMax) * 100)); ?>
+<div class="sales-chart-column" title="<?= e($point['label']) ?>: <?= e(mta_money($point['revenue'])) ?>"><span class="sales-chart-value"><?= e(mta_money($point['revenue'])) ?></span><div class="sales-chart-bar" style="height:<?= $height ?>%"></div><small><?= e(substr($point['label'], 5)) ?></small></div>
+<?php endforeach; ?></div></section>
+<?php endif; ?>

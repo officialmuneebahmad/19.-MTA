@@ -42,6 +42,7 @@ class DashboardController
             'today' => date('Y-m-d 00:00:00'),
             '7d' => date('Y-m-d 00:00:00', strtotime('-7 days')),
             '30d' => date('Y-m-d 00:00:00', strtotime('-30 days')),
+            'year' => date('Y-01-01 00:00:00'),
             default => '1970-01-01 00:00:00',
         };
 
@@ -130,6 +131,16 @@ class DashboardController
         $totalWaClicks = (int)($waHitsRow['clicks'] ?? 0) + (int)($waInqRow['total_inquiries'] ?? 0);
 
         // ---------------------------------------------------------------------
+        $orderSummary = $db->fetch("SELECT COUNT(*) AS total_orders, SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END) AS completed_orders FROM orders");
+        $productSummary = $db->fetch("SELECT COUNT(*) AS total_products, SUM(CASE WHEN is_active = 1 AND is_published = 1 THEN 1 ELSE 0 END) AS published_products, SUM(CASE WHEN stock_status = 'out_of_stock' THEN 1 ELSE 0 END) AS out_of_stock, SUM(CASE WHEN stock_status = 'in_stock' AND status = 1 THEN 1 ELSE 0 END) AS available_products FROM products");
+
+        $dailySales = $db->fetchAll("SELECT date(created_at) AS day, COALESCE(SUM(total), 0) AS revenue, COUNT(*) AS order_count FROM orders WHERE status = 'delivered' AND created_at >= ? GROUP BY date(created_at) ORDER BY day", [$rangeStartDate]);
+        $salesChart = [];
+        foreach ($dailySales as $salesRow) {
+            $salesChart[] = ['label' => (string)$salesRow['day'], 'revenue' => (float)$salesRow['revenue'], 'orders' => (int)$salesRow['order_count']];
+        }
+
+        // ---------------------------------------------------------------------
         // 10. Render Dashboard View
         // ---------------------------------------------------------------------
         $content = View::render('admin/dashboard', [
@@ -139,6 +150,12 @@ class DashboardController
             'advanceVerified' => $advanceVerified,
             'outstandingCod' => $outstandingCod,
             'pendingApprovals' => $pendingApprovals,
+            'totalOrders' => (int)($orderSummary['total_orders'] ?? 0),
+            'completedOrders' => (int)($orderSummary['completed_orders'] ?? 0),
+            'totalProducts' => (int)($productSummary['total_products'] ?? 0),
+            'publishedProducts' => (int)($productSummary['published_products'] ?? 0),
+            'outOfStockProducts' => (int)($productSummary['out_of_stock'] ?? 0),
+            'salesChart' => $salesChart,
             'activeRange' => $range,
             'pipeline' => $pipeline,
             'recentOrders' => $recentOrders,
