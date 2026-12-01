@@ -26,9 +26,8 @@ class OrderController
         $status = trim((string)$request->get('status', ''));
         $search = trim((string)$request->get('q', ''));
 
-        $archived = (string)$request->get('archived', '0') === '1';
-        $where = ['is_archived = ?'];
-        $params = [$archived ? 1 : 0];
+        $where = ['1 = 1'];
+        $params = [];
 
         if ($status !== '') {
             $where[] = 'status = ?';
@@ -58,7 +57,7 @@ class OrderController
             'orders' => $orders,
             'status' => $status,
             'search' => $search,
-            'archived' => $archived,
+            'archived' => false,
             'pagination' => [
                 'page' => $page,
                 'per_page' => $perPage,
@@ -126,7 +125,7 @@ class OrderController
         $adminPath = mta_admin_path();
         $resp = new Response();
         if (!Session::isAdmin()) {
-            Session::flash('error', 'Administrator authorization is required to archive orders.');
+            Session::flash('error', 'Administrator authorization is required to delete orders.');
             return $resp->redirect($adminPath . '/orders');
         }
         if (!$request->isPost() || !Session::validateCsrf($request->post('_csrf_token') ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null)) {
@@ -141,30 +140,26 @@ class OrderController
         $db = Database::getInstance();
         try {
             $db->beginTransaction();
-            $order = $db->fetch('SELECT id, order_number, is_archived FROM orders WHERE id = ? LIMIT 1', [$orderId]);
+            $order = $db->fetch('SELECT id, order_number FROM orders WHERE id = ? LIMIT 1', [$orderId]);
             if (!$order) {
                 $db->rollBack();
-                Session::flash('error', 'Order not found. It may already have been removed.');
+                Session::flash('error', 'Order not found. It may already have been deleted.');
                 return $resp->redirect($adminPath . '/orders');
             }
-            if ((int)$order['is_archived'] === 1) {
-                $db->rollBack();
-                Session::flash('info', "Order #{$order['order_number']} is already archived.");
-                return $resp->redirect($adminPath . '/orders?archived=1');
+            $itemsDeleted = $db->execute('DELETE FROM order_items WHERE order_id = ?', [$orderId]);
+            $orderDeleted = $db->execute('DELETE FROM orders WHERE id = ?', [$orderId]);
+            if ($orderDeleted !== 1) {
+                throw new \RuntimeException('Order delete did not remove exactly one row.');
             }
-            $changed = $db->execute('UPDATE orders SET is_archived = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND is_archived = 0', [$orderId]);
-            if ($changed !== 1) {
-                throw new \RuntimeException('Order archive did not update exactly one row.');
-            }
-            $this->recordOrderArchive($db, $orderId, (string)$order['order_number']);
+            $this->recordOrderDeletion($db, $orderId, (string)$order['order_number'], $itemsDeleted);
             $db->commit();
-            Session::flash('success', "Order #{$order['order_number']} was archived. Customer, financial, item, and audit history were retained.");
+            Session::flash('success', "Order #{$order['order_number']} and its {$itemsDeleted} item row(s) were permanently deleted. A deletion audit record was retained.");
         } catch (\Throwable $e) {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            error_log('[Admin order archive] ' . get_class($e) . ' for order id ' . $orderId . ': ' . $e->getMessage());
-            Session::flash('error', 'Could not archive this order. No order or item history was changed. Check the server log for the diagnostic reference.');
+            error_log('[Admin order delete] ' . get_class($e) . ' for order id ' . $orderId . ': ' . $e->getMessage());
+            Session::flash('error', 'Could not delete this order. The transaction was rolled back; check server logs for the diagnostic.');
         }
 
         return $resp->redirect($adminPath . '/orders');
@@ -183,7 +178,7 @@ class OrderController
 
         $orderIds = $request->post('order_ids', []);
         if (empty($orderIds) || !is_array($orderIds)) {
-            Session::flash('error', 'Select at least one active order to archive.');
+            Session::flash('error', 'Select at least one order to delete.');
             return $resp->redirect($adminPath . '/orders');
         }
 
@@ -205,53 +200,54 @@ class OrderController
             $db->beginTransaction();
             $placeholders = implode(',', array_fill(0, count($validIds), '?'));
             $foundIds = array_map('intval', array_column(
-                $db->fetchAll("SELECT id FROM orders WHERE id IN ({$placeholders}) AND is_archived = 0", $validIds),
+                $db->fetchAll("SELECT id FROM orders WHERE id IN ({$placeholders})", $validIds),
                 'id'
             ));
             if (count($foundIds) !== count($validIds)) {
                 $db->rollBack();
-                Session::flash('error', 'One or more selected orders are missing or already archived. No orders were changed; reload and select active orders again.');
+                Session::flash('error', 'One or more selected orders no longer exist. No orders were changed; reload and select again.');
                 return $resp->redirect($adminPath . '/orders');
             }
             $count = 0;
             foreach ($foundIds as $orderId) {
-                $order = $db->fetch('SELECT order_number FROM orders WHERE id = ? AND is_archived = 0', [$orderId]);
-                if (!$order) { throw new \RuntimeException('Selected order disappeared during archive.'); }
-                $changed = $db->execute('UPDATE orders SET is_archived = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND is_archived = 0', [$orderId]);
-                if ($changed !== 1) {
-                    throw new \RuntimeException('Bulk order archive did not update exactly one row.');
+                $order = $db->fetch('SELECT order_number FROM orders WHERE id = ?', [$orderId]);
+                if (!$order) { throw new \RuntimeException('Selected order disappeared during delete.'); }
+                $itemsDeleted = $db->execute('DELETE FROM order_items WHERE order_id = ?', [$orderId]);
+                $orderDeleted = $db->execute('DELETE FROM orders WHERE id = ?', [$orderId]);
+                if ($orderDeleted !== 1) {
+                    throw new \RuntimeException('Bulk order delete did not remove exactly one row.');
                 }
-                $this->recordOrderArchive($db, $orderId, (string)$order['order_number']);
+                $this->recordOrderDeletion($db, $orderId, (string)$order['order_number'], $itemsDeleted);
                 $count++;
             }
             if ($count === 0) {
                 $db->rollBack();
-                Session::flash('error', 'No active matching orders were found. They may already be archived or may not exist.');
+                Session::flash('error', 'No selected orders were found.');
                 return $resp->redirect($adminPath . '/orders');
             }
             $db->commit();
-            Session::flash('success', "Successfully archived {$count} of " . count($validIds) . " selected order(s). Order and item history was retained.");
+            Session::flash('success', "Permanently deleted {$count} selected order(s) and their items. Deletion audit records were retained.");
         } catch (\Throwable $e) {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            error_log('[Admin bulk order archive] ' . get_class($e) . ': ' . $e->getMessage());
-            Session::flash('error', 'Could not archive the selected orders. No order or item history was changed. Check the server log for the diagnostic reference.');
+            error_log('[Admin bulk order delete] ' . get_class($e) . ': ' . $e->getMessage());
+            Session::flash('error', 'Could not delete the selected orders. The transaction was rolled back; check server logs for the diagnostic.');
         }
 
         return $resp->redirect($adminPath . '/orders');
     }
 
-    private function recordOrderArchive(Database $db, int $orderId, string $orderNumber): void
+    private function recordOrderDeletion(Database $db, int $orderId, string $orderNumber, int $itemsDeleted): void
     {
         $user = Session::get('admin_user', []);
-        $details = json_encode(['order_number' => $orderNumber, 'operation' => 'archive'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $details = json_encode(['order_number' => $orderNumber, 'operation' => 'permanent_delete', 'item_count' => $itemsDeleted], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if ($details === false) {
             throw new \RuntimeException('Could not encode the order archive audit record.');
         }
         $db->execute(
             'INSERT INTO audit_log (user_id, action, entity_type, entity_id, details, ip_address, created_at) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)',
-            [isset($user['id']) ? (int)$user['id'] : null, 'archive_order', 'order', (string)$orderId, $details, $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1']
+            [isset($user['id']) ? (int)$user['id'] : null, 'delete_order', 'order', (string)$orderId, $details, $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1']
         );
     }
 

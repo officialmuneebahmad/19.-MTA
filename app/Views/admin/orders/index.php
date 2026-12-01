@@ -1,14 +1,14 @@
 <?php
 /**
  * Multan Tech Accessories — Admin Orders Listing View
- * Selectable rows, bulk archive with double confirmation, refresh, and responsive layout.
+ * Selectable rows, bulk permanent deletion with double confirmation, refresh, and responsive layout.
  */
 $adminPath = mta_admin_path();
 ?>
 <div class="admin-card">
   <div class="admin-card-header">
     <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-      <div class="admin-card-title"><?= !empty($archived) ? 'Archived Orders' : 'Customer Orders' ?> (<?= (int)$pagination['total'] ?>)</div>
+      <div class="admin-card-title">Customer Orders (<?= (int)$pagination['total'] ?>)</div>
       <button type="button" onclick="window.location.reload();" class="btn btn-secondary btn-sm" title="Refresh Orders List">
         🔄 Refresh
       </button>
@@ -22,7 +22,6 @@ $adminPath = mta_admin_path();
 
   <!-- Search & Filter Bar -->
   <form action="<?= e($adminPath) ?>/orders" method="GET" class="admin-filter-form">
-    <input type="hidden" name="archived" value="<?= !empty($archived) ? '1' : '0' ?>">
     <div class="filter-search-wrap">
       <input type="text" name="q" value="<?= e($search) ?>" placeholder="Search by Order #, Customer Name, or Phone..." class="form-control">
     </div>
@@ -41,11 +40,9 @@ $adminPath = mta_admin_path();
     <div class="filter-actions">
       <button type="submit" class="btn btn-primary btn-sm">Filter</button>
       <a href="<?= e($adminPath) ?>/orders" class="btn btn-secondary btn-sm">Reset</a>
-      <?php if (empty($archived)): ?><a href="<?= e($adminPath) ?>/orders?archived=1" class="btn btn-secondary btn-sm">View Archived</a><?php else: ?><a href="<?= e($adminPath) ?>/orders" class="btn btn-secondary btn-sm">View Active Orders</a><?php endif; ?>
     </div>
   </form>
 
-  <?php if (empty($archived)): ?>
   <!-- Bulk Actions Bar (Appears when >= 1 checkbox is selected) -->
   <div id="bulkActionsBar" class="bulk-actions-bar">
     <div class="bulk-actions-info">
@@ -54,7 +51,7 @@ $adminPath = mta_admin_path();
     </div>
     <div class="bulk-actions-buttons">
       <button type="button" id="btnBulkDelete" class="btn btn-danger btn-sm">
-        🗑️ Archive Selected Orders
+        🗑️ Permanently Delete Selected Orders
       </button>
       <button type="button" id="btnCancelSelection" class="btn btn-secondary btn-sm">
         Deselect All
@@ -62,13 +59,11 @@ $adminPath = mta_admin_path();
     </div>
   </div>
 
-  <!-- Hidden Form for Bulk Archive -->
+  <!-- Hidden Form for Bulk Delete -->
   <form id="bulkDeleteForm" action="<?= e($adminPath) ?>/orders/bulk-delete" method="POST" style="display: none;">
     <?= mta_csrf_field() ?>
     <div id="bulkDeleteInputs"></div>
   </form>
-  <?php endif; ?>
-
   <!-- Orders Table with Visible X-Axis Scroll on Mobile -->
   <div class="table-scroll-hint mobile-only">
     <span>&larr; Swipe horizontally to view all order columns &rarr;</span>
@@ -97,9 +92,7 @@ $adminPath = mta_admin_path();
           <?php foreach ($orders as $o): ?>
             <tr id="row-order-<?= (int)$o['id'] ?>">
               <td style="text-align: center;">
-                <?php if (empty($archived)): ?>
-                  <input type="checkbox" value="<?= (int)$o['id'] ?>" class="order-select-cb" data-ordernum="<?= e($o['order_number']) ?>" style="width: 18px; height: 18px; cursor: pointer;">
-                <?php endif; ?>
+                <input type="checkbox" value="<?= (int)$o['id'] ?>" class="order-select-cb" data-ordernum="<?= e($o['order_number']) ?>" style="width: 18px; height: 18px; cursor: pointer;">
               </td>
               <td style="font-weight: 700; font-family: monospace;">
                 <a href="<?= e($adminPath) ?>/orders/<?= (int)$o['id'] ?>" style="color: var(--mta-orange); text-decoration: underline;">
@@ -139,14 +132,12 @@ $adminPath = mta_admin_path();
                 <a href="<?= e($adminPath) ?>/orders/<?= (int)$o['id'] ?>/invoice" target="_blank" class="btn btn-secondary btn-sm" title="Print Official Invoice">
                   📄
                 </a>
-                <?php if (empty($archived)): ?>
-                <form action="<?= e($adminPath) ?>/orders/<?= (int)$o['id'] ?>/delete" method="POST" style="display: inline-block; margin-left: 0.25rem;" onsubmit="return mtaConfirmTwice('Archive Order #<?= e($o['order_number']) ?>?', 'The order leaves active orders while customer, payment, item, and audit history remains in Archived Orders.');">
+                <form action="<?= e($adminPath) ?>/orders/<?= (int)$o['id'] ?>/delete" method="POST" style="display: inline-block; margin-left: 0.25rem;" onsubmit="return mtaConfirmTwice('Permanently delete Order #<?= e($o['order_number']) ?>?', 'This permanently deletes this order and its item rows. A deletion audit record is retained. This cannot be undone.');">
                   <?= mta_csrf_field() ?>
-                  <button type="submit" class="btn btn-danger btn-sm" style="padding: 0.35rem 0.6rem;" title="Archive Order">
+                  <button type="submit" class="btn btn-danger btn-sm" style="padding: 0.35rem 0.6rem;" title="Permanently delete order">
                     🗑️
                   </button>
                 </form>
-                <?php endif; ?>
               </td>
             </tr>
           <?php endforeach; ?>
@@ -182,7 +173,6 @@ $adminPath = mta_admin_path();
 <!-- Bulk Selection Script -->
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-  if (!document.getElementById('bulkDeleteForm')) return;
   var selectAll = document.getElementById('selectAllOrders');
   var checkboxes = document.querySelectorAll('.order-select-cb');
   var bulkBar = document.getElementById('bulkActionsBar');
@@ -233,10 +223,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
       var step1 = window.mtaConfirmTwice 
         ? window.mtaConfirmTwice(
-            'Archive ' + count + ' selected order' + (count > 1 ? 's' : '') + '?',
-            'This hides them from active orders while preserving customer, payment, item, and audit history.'
+            'Permanently delete ' + count + ' selected order' + (count > 1 ? 's' : '') + '?',
+            'This permanently deletes the selected orders and their item rows. Deletion audit records are retained. This cannot be undone.'
           )
-        : (confirm('Archive ' + count + ' orders?') && confirm('Order history and items will be preserved.'));
+        : (confirm('Permanently delete ' + count + ' orders?') && confirm('Delete their item rows too? This cannot be undone.'));
 
       if (step1) {
         formInputs.innerHTML = '';

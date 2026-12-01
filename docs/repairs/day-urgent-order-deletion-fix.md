@@ -1,53 +1,51 @@
-# Urgent Admin Order Removal Fix
+# Urgent Admin Order Deletion Fix
 
 Date: 2026-12-01
 
-## Root cause and exact failure
+## Root cause and failure details
 
-The admin order detail and list forms submit `POST /{admin_path}/orders/{id}/delete` with a CSRF field. The route correctly places `AuthMiddleware` and `CsrfMiddleware` before `OrderController::destroy()`.
+The admin order list and detail forms submit POST requests with a CSRF field to the existing order delete routes. Those routes use the authenticated admin and CSRF middleware.
 
-The reported generic 500 is caused by `CsrfMiddleware::handle()` calling `$request->uri()` for an invalid or expired token. `App\Core\Request` has no `uri()` method; it exposes `getPath()`. The exact runtime exception reproduced by dispatching the real route middleware was:
+The generic error reported earlier was caused by `CsrfMiddleware::handle()` calling `$request->uri()` for an invalid or expired token. `App\Core\Request` has no `uri()` method; it exposes `getPath()`. The reproduced exception was `Error: Call to undefined method App\Core\Request::uri()`. It occurred before the deletion controller ran. The middleware now calls `getPath()` and still rejects invalid tokens.
 
-`Error: Call to undefined method App\Core\Request::uri()`
+The subsequent “delete” action was not deleting orders: the controller changed `is_archived` to 1 and wrote an archive audit event. This is why orders remained in the database after using Delete. Single and bulk actions now perform permanent deletion.
 
-It occurs before the order controller runs, so the order itself is not the source of this exception. The top-level handler logs the exception and renders the generic 500 page. This can occur with a stale token when submitting the delete form.
+## Data relationships and deletion behavior
 
-## Data review and deletion behavior
+The schemas declare no foreign key from `order_items` to `orders`, and application searches found no other order-owned tables. `audit_log` is independent. The delete transaction removes only the selected order’s `order_items` rows and its `orders` row, then adds an audit record containing the order number and item count. Existing audit history is retained. It does not update other orders, customer records, products, or historical totals.
 
-The old controller permanently deleted `order_items` then `orders`, committed, and only afterward called the best-effort `AuditLogger`. It also displayed caught database exception text in the admin flash. MySQL and SQLite schemas have no order archive field or foreign key from `order_items`; runtime migration only adds advance-payment fields. The application uses `orders` and item snapshots for reporting, customer order lookups, invoices, and repeat-order shipping rules. Audit rows are independent records and must remain.
+This operation is **permanent deletion**. The detail and list confirmations state that the order and item rows will be permanently deleted and cannot be restored through the application. Repeated deletion receives a not-found message. Bulk deletion validates the entire selected set first; a missing ID means no selected rows are changed. Any database/audit failure rolls back the complete transaction.
 
-The existing user-facing operation was explicitly permanent deletion. Because these rows hold customer and financial history, this repair changes the UI action to **archive**, rather than silently removing history. No order or order-item rows are physically deleted. An additive `orders.is_archived` flag hides archived records from the active admin listing, while the “View Archived” link keeps them accessible. Order detail, invoices, storefront lookup, reports, and stored totals remain unchanged.
+The old `is_archived` column and additive schema migration from the prior archive implementation remain harmlessly in the schema, but the order list no longer filters by it and delete actions no longer archive. Previously archived orders are visible in the list and can now be permanently deleted through the same action.
 
-Archiving and its `audit_log` entry now happen in one transaction. If either write fails, the transaction rolls back. Repeated archive attempts report that the order is already archived; nonexistent IDs get a not-found response. Bulk archive uses the same history-preserving behavior. Requests validate admin session, POST method, CSRF token, and positive integer ID, and all SQL values are parameterized. Diagnostic exception details go to the server error log; the admin gets a safe message.
+## Security and error handling
 
-## Files and functions changed
+Routes remain behind admin authentication and CSRF middleware; controller handlers also verify the session and token. IDs are validated as positive integers. SQL uses bound parameters. Database exceptions are logged server-side and the admin receives a generic actionable failure message without SQL/path details. Audit writes occur inside the same transaction as deletion.
 
-- `app/Core/Middleware/CsrfMiddleware.php`, `CsrfMiddleware::handle()` — use `Request::getPath()` instead of the nonexistent `uri()` method, preserving token rejection and recovery redirects.
-- `app/Core/Database.php`, `Database::ensureSchemaIntegrity()` — additive `is_archived` runtime migration for existing SQLite and MySQL databases.
-- `app/database/sqlite_schema.sql` and `app/database/schema.sql` — declare `is_archived` for new databases.
-- `app/Admin/OrderController.php` — active/archive listing filter; safe single and bulk archive transactions; required audit writes; input validation and safe logging/errors.
-- `app/Views/admin/orders/index.php` and `show.php` — archive actions and archived-order navigation.
-- `tests/OrderDeletionTest.php` — isolated route/middleware/controller regression coverage.
+## Files/functions changed
 
-## Verification results
+- `app/Admin/OrderController.php` — `destroy()`, `bulkDelete()`, and `recordOrderDeletion()` implement permanent single/bulk deletion, required audit inserts, full-set validation, transaction rollback, and safe messages.
+- `app/Views/admin/orders/index.php` and `app/Views/admin/orders/show.php` — label the action as permanent deletion and explain the consequences before submit.
+- `tests/OrderDeletionTest.php` — route-level SQLite coverage for single/bulk deletion and security/data-integrity cases.
+- The prior middleware correction is in `app/Core/Middleware/CsrfMiddleware.php`: use `Request::getPath()` instead of the missing `uri()` method.
 
-All database tests used separate disposable SQLite databases under the OS temp directory. No production records or external supplier service were accessed.
+No new schema migration is required for deletion. The prior `is_archived` additive field is retained for compatibility.
 
-- `php tests/OrderDeletionTest.php` — passed: real router middleware dispatch, admin authorization rejection, invalid CSRF rejection, valid archive, two order items, existing audit record, unchanged order total and unrelated order, injected database failure rollback and non-leaking message, and repeated archive.
-- `php tests/Day02RepairTest.php` — passed: all isolated checks.
-- `php tests/StoreSettingsTest.php` — passed: isolated settings, checkout, pricing, rollback, and cache checks. It prints one expected fixed transaction-failure diagnostic from its rollback test.
-- `php tests/SyncTest.php` — passed: 991 fixture products, idempotency, manual override preservation, truncation abort, and invalid-row handling.
-- `php -l` on all six changed PHP/controller/view/test files — passed.
-- `git diff --check` — passed; Git emitted only LF-to-CRLF notices.
+## Verification
 
-The order deletion regression test intentionally logs one simulated SQLite exception to verify server-side diagnostics; no exception message appears in the admin flash. Sync tests generated sitemap/telemetry files, which were restored afterward. The test suites can generate image artifacts from prior gallery work; unrelated files were left intact.
+Each database run used a separate disposable SQLite file under the operating-system temp directory. No production order/customer data or live supplier endpoint was used.
 
-## Limitations
+- `php tests/OrderDeletionTest.php` — passed single and bulk permanent deletion, multiple item rows, retained old and new audit entries, unrelated order intact, mixed missing bulk ID causes no partial change, nonexistent/repeated deletion, unauthorized and invalid-CSRF rejection, injected database failure rollback, and safe error message.
+- `php tests/Day02RepairTest.php` — passed all isolated checks.
+- `php tests/StoreSettingsTest.php` — passed isolated settings, checkout, pricing, rollback, and cache checks; its injected DB failure emits one expected fixed diagnostic.
+- `php tests/SyncTest.php` — passed all 991 local fixture products, idempotency, price override preservation, truncation protection, and invalid-row handling.
+- `php tests/CriticalSecurityRemediationTest.php` — passed credential, TLS, endpoint, and safe diagnostics checks.
+- `php -l` on changed PHP files and views — passed. `git diff --check` — passed with only configured LF/CRLF notices.
 
-Archived orders remain available through existing order detail and invoice URLs, and storefront order lookup is unchanged. Archive status organizes the admin list; it is not a privacy-erasure mechanism. There is no unarchive UI in this repair. Existing hard deletes before deployment cannot be recovered from application data alone.
+The delete test’s SQLite trigger intentionally logs one simulated database failure; the exception text is not returned in the admin flash. Sync-generated sitemap and telemetry outputs were restored.
 
-## Deployment and rollback
+## Limitations and deployment/rollback
 
-Back up the database, deploy the application and schema files together, then verify active orders, the archived-order view, and one archive in staging. Runtime migration adds one integer flag defaulting to zero; no manual SQL or order data rewrite is required. Submit a stale-token admin form to confirm a safe login/recovery redirect instead of a 500.
+Permanent deletion removes order and item snapshots from application reports and invoices. The audit event records that deletion occurred but does not retain the removed customer or financial snapshot. Take the normal database backup before deployment and use the permanent action only when that history may be removed.
 
-For rollback, revert the application changes together. The additive `is_archived` column can remain; older code ignores it and will show all orders, including archived ones. Do not drop the column or remove order, item, or audit rows as part of rollback.
+Deploy application changes together and verify single and bulk deletion on disposable staging orders. No manual SQL is needed. Rollback is an application-code rollback; leave the additive `is_archived` column in place. Deleted records can only be restored from a database backup.
